@@ -61,7 +61,7 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
 - Cloudflare Workers Builds (connected in the dashboard) should deploy from `main` only, with non-production branch builds off. Suggested settings:
   - **poke-hoops-api**: root directory `api`, build command `npm ci`, deploy command `npx wrangler deploy`.
   - **poke-hoops** (site): root directory `/`, build command `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy command `cd site && ../api/node_modules/.bin/wrangler deploy`. Check the first build log: the site build needs Python 3 with Pillow.
-- D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration.
+- D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration, then confirm `npx wrangler d1 migrations list poke-hoops --remote` shows nothing pending. Merging first means the new code queries a column that doesn't exist yet (this broke the leaderboard for ~5 minutes on 2026-10-13).
 
 ## Check it worked
 - `bash tests/security_check.sh` runs 40 checks against the live site and must end with `0 failed`.
