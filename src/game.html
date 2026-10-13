@@ -755,6 +755,11 @@ async function board() {
     : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
 }
 
+/* count this browser once per day as a visitor (fire and forget; the game never waits on it) */
+if (store.get('visited', null) !== utcDay()) {
+  api('/api/visit', {}).then(() => store.set('visited', utcDay()), () => {});
+}
+
 document.getElementById('home-btn').onclick = () => { S = null; render(); };
 render();
 </script>
