@@ -1,5 +1,5 @@
 """Inline data + cropped sprites into dist/index.html."""
-import base64, io, json, os
+import base64, io, json, os, shutil
 from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__))
 data = json.load(open(f'{here}/data/pokemon.json'))
@@ -30,6 +30,7 @@ html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(api_base))
 html = html.replace("/*__SITEKEY__*/'1x00000000000000000000AA'", json.dumps('0x4AAAAAAFV2TETIP1OcM0sE' if PROD else '1x00000000000000000000AA'))
 os.makedirs(f'{here}/dist', exist_ok=True)
 open(f'{here}/dist/index.html', 'w').write(html)
+shutil.copyfile(f'{here}/src/og.png', f'{here}/dist/og.png')  # link-preview image (tools/make_og.py draws it)
 
 # Security headers, applied to every response by the site Worker (site/src/index.ts). The Content-Security-Policy
 # allows only this page's own inline script (pinned by its SHA-256 hash), Google Fonts, data: images, and the API.
