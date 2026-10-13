@@ -39,6 +39,20 @@ async function draftRounds(p, n, { reroll } = {}) {
   }
 }
 (async () => {
+  // 0. home screen and the how-to-play guide
+  {
+    const p0 = page(crypto.randomUUID());
+    const labels = p0.$$('.lineup .num').map(e => e.textContent).join(',');
+    check(labels === 'PG,SG,SF,PF,C', `home lineup is labelled by position (${labels})`);
+    p0.click(p0.$('#help-btn'));
+    const dlg = p0.$('#help');
+    const txt = dlg.textContent;
+    check(dlg.open || dlg.hasAttribute('open'), 'How to play opens the guide');
+    check(['Draft', 'Set positions', 'Playoffs', 'Ranked daily', 'Apex', 'Fortress', 'best of 7', '3 rerolls'].every(t => txt.includes(t)), 'the guide covers draft, positions, playoffs, ranked and every ability');
+    p0.click(p0.$('#help-close'));
+    check(!(dlg.open || dlg.hasAttribute('open')), 'Close shuts the guide');
+    check(!p0.errors.length, `no script errors on the home screen or guide (${p0.errors.join('; ')})`);
+  }
   // 1. full ranked run
   const me = crypto.randomUUID();
   let p = page(me);
