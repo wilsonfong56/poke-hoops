@@ -26,6 +26,8 @@
   --card: #fbf7ef;
   --ink: #1d2340;        /* navy trim */
   --muted: #5d6280;
+  --silver: #8d96ab;
+  --bronze: #b27a4b;
   --line: #d9cfbd;
   --jersey: #c2362f;     /* jersey red */
   --jersey-ink: #fff8ec;
@@ -212,6 +214,49 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .abil b { color: var(--gold); letter-spacing: .04em }
 .ts:not(:empty) { margin-top: 12px }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; text-align: center }
+/* team name */
+.tname { display: grid; gap: 4px; max-width: 360px }
+.tname span { font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
+.tname input { font: 600 17px var(--body); color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 8px; padding: 9px 12px }
+.tname input:focus { outline: none; border-color: var(--jersey) }
+
+/* a Pokémon you can hover or tap for its profile card */
+.monbtn { display: grid; justify-items: center; gap: 2px; background: none; border: 0; padding: 2px; border-radius: 8px; color: inherit; font: inherit; min-width: 0 }
+.monbtn:hover, .monbtn[aria-expanded="true"] { background: color-mix(in srgb, var(--gold) 22%, transparent) }
+.monbtn img { width: 100%; max-width: 56px; height: auto }
+.monbtn span { font-family: var(--cond); font-weight: 700; font-size: 11px; letter-spacing: .08em; color: var(--muted) }
+.moncard { position: absolute; z-index: 50; width: 264px; background: var(--card); color: var(--ink); border: 2px solid var(--gold); border-radius: 12px; padding: 12px; box-shadow: 0 14px 40px rgb(0 0 0 / .3); font-size: 13px; display: grid; gap: 8px }
+.mc-head { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center }
+.mc-head img { width: 64px; height: 64px }
+.mc-head b { font-family: var(--cond); font-size: 20px; line-height: 1.1 }
+.mc-sub { color: var(--muted); font-size: 12px; margin-bottom: 4px }
+.mc-pos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center }
+.mc-pos div { border: 1.5px solid var(--line); border-radius: 6px; padding: 3px 0 }
+.mc-pos div.best { border-color: var(--jersey); background: color-mix(in srgb, var(--jersey) 12%, transparent) }
+.mc-pos span { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .1em; color: var(--muted) }
+.mc-pos b { font-family: var(--display); font-size: 16px }
+.mc-stats { display: grid; gap: 3px }
+.mc-stats div { display: grid; grid-template-columns: 52px 28px 1fr; gap: 6px; align-items: center }
+.mc-stats span { color: var(--muted); font-size: 12px }
+.mc-stats b { text-align: right; font-variant-numeric: tabular-nums }
+.mc-stats i { display: block; height: 6px; border-radius: 3px; background: var(--jersey) }
+
+/* leaderboard */
+.lb-sum { display: flex; flex-wrap: wrap; gap: 8px 22px; font-family: var(--cond); color: var(--muted); font-size: 14px; letter-spacing: .06em; text-transform: uppercase }
+.lb-sum b { display: block; font-family: var(--display); font-size: 26px; color: var(--ink); letter-spacing: 0; text-transform: none }
+.lb { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.lb-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px }
+.lb-row.me { border-color: var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 40%, transparent) }
+.lb-rank { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-family: var(--display); font-size: 20px; border: 2px solid var(--line) }
+.lb-row.m1 .lb-rank { background: var(--gold); border-color: var(--gold); color: var(--jersey-ink) }
+.lb-row.m2 .lb-rank { background: var(--silver); border-color: var(--silver); color: var(--jersey-ink) }
+.lb-row.m3 .lb-rank { background: var(--bronze); border-color: var(--bronze); color: var(--jersey-ink) }
+.lb-name { font-family: var(--cond); font-weight: 800; font-size: 19px; line-height: 1.15; overflow-wrap: anywhere }
+.lb-name .you { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--jersey-ink); background: var(--jersey); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle }
+.lb-five { display: grid; grid-template-columns: repeat(5, minmax(0, 56px)); gap: 4px; margin-top: 4px }
+.lb-power { text-align: right; font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums }
+.lb-power small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase }
+
 /* Phone layout. Kept at the END of the stylesheet so these rules win over the base rules above them. */
 @media (max-width: 560px) {
   .brand { font-size: 19px }
@@ -223,6 +268,10 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
   .matrix td.who img { width: 30px; height: 30px }
   .matrix td.who .note { display: none }
   .cell { min-width: 0; padding: 7px 2px; font-size: 16px }
+  .lb-row { grid-template-columns: 40px minmax(0, 1fr); padding: 10px }
+  .lb-rank { width: 36px; height: 36px; font-size: 17px }
+  .lb-power { grid-column: 2; text-align: left; font-size: 20px; display: flex; gap: 6px; align-items: baseline }
+  .lb-power small { display: inline }
 }
 </style>
 
@@ -441,6 +490,8 @@ function say(text) { msgEl.textContent = text || ''; msgEl.hidden = !text; }
 let S = null;
 const app = document.getElementById('app');
 const img = (m, cls = 'sprite') => `<img class="${cls}" src="${SPRITES[m.id]}" alt="${m.name}" width="96" height="96">`;
+/* a Pokémon that opens its profile card on hover or tap */
+const monBtn = (m, label = '') => `<button class="monbtn" type="button" data-mon="${m.id}" aria-label="${m.name}: show profile">${img(m)}${label ? `<span>${label}</span>` : ''}</button>`;
 const typeTags = m => `<div class="types">${m.types.map(t => `<span class="type" style="background:${TYPE_COLOR[t]}">${t}</span>`).join('')}</div>`;
 const fmt = v => (v > 0 ? '+' : '') + v;
 
@@ -477,7 +528,7 @@ function chips() {
     (S.phase === 'draft' ? `<span class="chip">Rerolls <b>${S.rerolls}</b></span>` : '');
 }
 
-function render() { say(''); chips(); ({ home, draft, roles, bracket, done, board })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
+function render() { if (typeof hideCard === 'function') hideCard(); say(''); chips(); ({ home, draft, roles, bracket, done, board })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
 
 /* ---------- home ---------- */
 function home() {
@@ -613,23 +664,31 @@ function roles() {
     <div class="chem"><ul>${ch.items.length ? ch.items.map(([v, t]) => `<li><span class="${v > 0 ? 'plus' : 'minus'}">${fmt(v)}</span> ${t}</li>`).join('') : '<li>No chemistry bonuses or penalties.</li>'}</ul>
       ${ab.items.length ? `<ul>${ab.items.map(([m, t]) => `<li><span class="abil"><b>★ ${m.name} · ${ABILITY[abilityOf(m)].name}</b></span> ${t}</li>`).join('')}</ul>` : ''}
       ${ov < optimal ? `<span class="note">Best possible arrangement is ${optimal} OVR.</span>` : ''}</div>
-    ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup. Its Power is your score on today\'s leaderboard.</p>' : ''}
+    <label class="tname" for="team-name"><span>Team name (optional)</span>
+      <input id="team-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(autoTeamName(L))}" value="${esc(S.teamName ?? store.get('teamName', ''))}"></label>
+    ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup and name. Its Power is your score on today\'s leaderboard.</p>' : ''}
     <div class="row"><button class="btn ghost small" id="auto" type="button">Auto-assign</button><button class="btn" id="go" type="button">Start the playoffs</button></div>
   </section>`;
   app.querySelectorAll('.cell').forEach(b => b.onclick = () => {
     const mi = +b.dataset.m, pj = +b.dataset.p;
     [L[mi], L[pj]] = [L[pj], L[mi]]; roles();
   });
+  const nameInput = app.querySelector('#team-name');
+  nameInput.oninput = () => { S.teamName = nameInput.value; };
   app.querySelector('#auto').onclick = () => { S.lineup = bestAssign(L); roles(); };
   app.querySelector('#go').onclick = async e => {
+    const typed = nameInput.value.replace(/\s+/g, ' ').trim();
+    if (typed && !(typed.length <= 24 && TEAM_NAME_RE.test(typed))) { say('Team names can be up to 24 letters, numbers and spaces.'); return; }
+    store.set('teamName', typed);
+    S.teamName = typed || autoTeamName(L);
     if (S.ranked) {
       e.currentTarget.disabled = true;
       try {
-        const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])) });
+        const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])), teamName: S.teamName });
         Object.assign(S.ranked, res);
         store.set('daily', utcDay());
         store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id) });
-      } catch (err) { roles(); say(err.message); return; }
+      } catch (err) { S.teamName = typed; roles(); say(err.message); return; }
     }
     S.phase = 'bracket'; S.round = 0; S.opp = makeOpp(0); render();
   };
@@ -637,6 +696,15 @@ function roles() {
 
 /* ---------- opponents ---------- */
 const NICK = ['Volts', 'Tide', 'Embers', 'Thorns', 'Spectres', 'Rockslides', 'Blizzards', 'Comets', 'Dragons', 'Knights', 'Cyclones', 'Monarchs'];
+/* same rule as the server (api/src/index.ts); the server also runs a profanity filter */
+const TEAM_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'&!?-]*$/u;
+/* a name for teams that don't pick one: home region + nickname, the same for everyone who sees this lineup */
+function autoTeamName(L) {
+  const g = {}; L.forEach(m => g[m.gen] = (g[m.gen] || 0) + 1);
+  const home = REGION[+Object.entries(g).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0] - 1];
+  const h = L.reduce((a, m) => (a * 31 + m.id) % 1000003, 7);
+  return `${home} ${NICK[h % NICK.length]}`;
+}
 function makeOpp(round) {
   const used = new Set(S.lineup.map(m => m.id));
   const target = ROUNDS[round].target + gauss() * 1.2;
@@ -693,8 +761,8 @@ function ladderHtml() {
   }).join('')}</div>`;
 }
 function sideHtml(name, L, meta) {
-  return `<div class="side"><h3>${name}</h3><div class="meta">${meta}</div>
-    <div class="five">${L.map((m, i) => `<div>${img(m)}<span>${POS[i]} ${m.r[POS[i]]}</span></div>`).join('')}</div></div>`;
+  return `<div class="side"><h3>${esc(name)}</h3><div class="meta">${meta}</div>
+    <div class="five">${L.map((m, i) => `<div>${monBtn(m, `${POS[i]} ${m.r[POS[i]]}`)}</div>`).join('')}</div></div>`;
 }
 function bracket() {
   const R = ROUNDS[S.round], O = S.opp, me = S.lineup;
@@ -707,7 +775,7 @@ function bracket() {
     ${ladderHtml()}
     <div class="phase-head"><h2>${R.key}</h2><span class="note">Best of ${R.bo} · first to ${need}</span></div>
     <div class="vs">
-      ${sideHtml('Your team', me, `Power ${pa.power} · Types ${fmt(pa.edge)}`)}
+      ${sideHtml(S.teamName || 'Your team', me, `Power ${pa.power} · Types ${fmt(pa.edge)}`)}
       <div class="vsmark">vs</div>
       ${sideHtml(O.name, O.lineup, `Power ${pb.power} · Types ${fmt(pb.edge)}`)}
     </div>
@@ -758,20 +826,20 @@ function done() {
   const rows = S.lineup.map((m, i) => ({ m, pos: POS[i], ...(S.stats[m.id] || { pts: 0, reb: 0, ast: 0, gp: 1 }) }));
   const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
   const avg = (v, gp) => (v / gp).toFixed(1);
-  const share = `Poké Hoops ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
+  const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
     S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
     `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
   app.innerHTML = `
   <section class="phase">
-    <div class="banner"><span class="k">${champ ? 'Your team won it all' : 'Your team made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
+    <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg</span>
       ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · Power ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
     <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
     <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${img(r.m)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
-    <pre class="share" id="share">${share}</pre>
+      <tbody>${rows.map(r => `<tr><td>${monBtn(r.m)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
+    <pre class="share" id="share">${esc(share)}</pre>
     <div class="row"><button class="btn ghost small" id="copy" type="button">Copy result</button><button class="btn" id="again" type="button">Play again</button>${S.ranked ? '<button class="btn ghost small" id="toboard" type="button">Leaderboard</button>' : ''}<span class="note" id="copied" aria-live="polite"></span></div>
   </section>`;
   app.querySelector('#again').onclick = () => newGame(false);
@@ -804,16 +872,66 @@ async function board() {
   d.entries = (Array.isArray(d.entries) ? d.entries : []).filter(e => POS.every(p => BY_ID[e[p.toLowerCase() + '_id']]) && Number.isFinite(+e.rank) && Number.isFinite(+e.rating));
   const isMine = e => mine && mine.day === day && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
   const missing = mine && mine.day === day && !d.entries.some(isMine);
+  const five = e => POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]);
+  const myRow = d.entries.find(isMine);
   body.innerHTML = d.entries.length ? `
-    <p class="note" style="margin-top:0">Top ${d.entries.length} of today's ranked runs, scored by team Power. Tied teams share a rank. Updates every 30 seconds.</p>
-    <div style="overflow-x:auto"><table class="board">
-      <thead><tr><th>Rank</th><th>Starting five (PG to C)</th><th style="text-align:right">Power</th></tr></thead>
-      <tbody>${d.entries.map(e => `<tr class="${isMine(e) ? 'me' : ''}"><td class="rk">${+e.rank}</td>
-        <td><div class="team">${POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]).map(m => img(m)).join('')}</div></td>
-        <td class="pw">${(+e.rating).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="lb-sum">
+      <div><b>${d.entries.length}${d.entries.length === 100 ? '+' : ''}</b>Teams today</div>
+      <div><b>${(+d.entries[0].rating).toFixed(1)}</b>Top Power</div>
+      ${myRow ? `<div><b>#${+myRow.rank}</b>Your rank</div>` : ''}
+    </div>
+    <ol class="lb">${d.entries.map(e => `
+      <li class="lb-row ${isMine(e) ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
+        <div class="lb-rank" aria-label="Rank ${+e.rank}">${+e.rank}</div>
+        <div style="min-width:0">
+          <div class="lb-name">${esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)))}${isMine(e) ? '<span class="you">You</span>' : ''}</div>
+          <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i])).join('')}</div>
+        </div>
+        <div class="lb-power">${(+e.rating).toFixed(1)}<small>Power</small></div>
+      </li>`).join('')}</ol>
+    <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>
     ${missing ? `<p class="note">Your run (Power ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}`
     : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
 }
+
+/* ---------- Pokémon profile card: hover on desktop, tap on phones ---------- */
+const STATS = [['HP', 'hp'], ['Attack', 'atk'], ['Defense', 'def'], ['Sp. Atk', 'spa'], ['Sp. Def', 'spd'], ['Speed', 'spe']];
+const monCard = document.createElement('div');
+monCard.className = 'moncard'; monCard.hidden = true; monCard.setAttribute('role', 'dialog'); monCard.setAttribute('aria-label', 'Pokémon profile');
+document.body.appendChild(monCard);
+let cardFor = null;
+function cardHtml(m) {
+  const best = POS.reduce((a, p) => (m.r[p] > m.r[a] ? p : a), POS[0]);
+  const ab = ABILITY[abilityOf(m)];
+  return `<div class="mc-head">${img(m)}<div><b>${m.name}</b><div class="mc-sub">Gen ${GENS[m.gen - 1]} · ${REGION[m.gen - 1]} · ${heightTxt(m)}</div>${typeTags(m)}</div></div>
+    ${ab ? `<div class="abil"><b>★ ${ab.name}</b> · ${ab.text}</div>` : ''}
+    <div class="mc-pos">${POS.map(p => `<div class="${p === best ? 'best' : ''}"><span>${p}</span><b>${m.r[p]}</b></div>`).join('')}</div>
+    <div class="mc-stats">${STATS.map(([label, k]) => `<div><span>${label}</span><b>${m[k]}</b><i style="width:${Math.min(100, m[k] / 160 * 100).toFixed(0)}%"></i></div>`).join('')}</div>`;
+}
+function showCard(el) {
+  const m = BY_ID[+el.dataset.mon];
+  if (!m) return;
+  if (cardFor && cardFor !== el) cardFor.setAttribute('aria-expanded', 'false');
+  cardFor = el; el.setAttribute('aria-expanded', 'true');
+  monCard.innerHTML = cardHtml(m); monCard.hidden = false;
+  const r = el.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+  const x = Math.max(8, Math.min(r.left + r.width / 2 - monCard.offsetWidth / 2, vw - monCard.offsetWidth - 8));
+  const below = r.bottom + 8 + monCard.offsetHeight <= innerHeight || r.top - 8 - monCard.offsetHeight < 0;
+  monCard.style.left = `${x + scrollX}px`;
+  monCard.style.top = `${(below ? r.bottom + 8 : r.top - 8 - monCard.offsetHeight) + scrollY}px`;
+}
+function hideCard() { if (cardFor) cardFor.setAttribute('aria-expanded', 'false'); cardFor = null; monCard.hidden = true; }
+const canHover = () => matchMedia('(hover: hover)').matches;
+document.addEventListener('mouseover', e => { const el = e.target.closest('[data-mon]'); if (el && canHover()) showCard(el); });
+document.addEventListener('mouseout', e => { const el = e.target.closest('[data-mon]'); if (el && canHover() && !el.contains(e.relatedTarget)) hideCard(); });
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-mon]');
+  if (el) { if (cardFor === el && !monCard.hidden && !canHover()) hideCard(); else showCard(el); }
+  else if (!monCard.contains(e.target)) hideCard();
+});
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-mon]'); if (el) showCard(el); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCard(); });
+addEventListener('resize', hideCard);
 
 /* count this browser once per day as a visitor (fire and forget; the game never waits on it) */
 if (store.get('visited', null) !== utcDay()) {
