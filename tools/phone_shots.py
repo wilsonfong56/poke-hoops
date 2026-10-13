@@ -1,0 +1,46 @@
+"""Screenshots every screen of the game at phone size in headless Chrome, so layout can be checked by eye.
+Usage: python3 build.py && python3 tools/phone_shots.py [out_dir] [--light]   (macOS, Google Chrome installed)
+Each screen is the real built page with a small script appended that puts the game in that state."""
+import http.server, os, socketserver, subprocess, sys, tempfile, threading
+
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+out = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(here, 'tools', 'shots'))
+theme = 'light' if '--light' in sys.argv else 'dark'
+CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+W, H = 390, 844  # iPhone 14/15
+
+base = open(os.path.join(here, 'dist', 'index.html'), encoding='utf-8').read()
+pick5 = "S.picks = ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom'].map(n => MONS.find(m => m.name === n));"
+screens = {
+    'home': '',
+    'guide': 'openHelp();',
+    'draft': "newGame(false).then(() => document.querySelector('#spin').click());",
+    'positions': f"S = {{ ranked: null, phase: 'roles', picks: [], rerolls: 3, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = bestAssign(S.picks); render();",
+    'playoffs': f"S = {{ ranked: null, phase: 'bracket', picks: [], rerolls: 3, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = bestAssign(S.picks); S.opp = makeOpp(0); render(); document.querySelector('#simall').click();",
+    'results': f"S = {{ ranked: null, phase: 'bracket', picks: [], rerolls: 3, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = bestAssign(S.picks); S.opp = makeOpp(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
+}
+os.makedirs(out, exist_ok=True)
+site = tempfile.mkdtemp()
+for name, js in screens.items():
+    html = base.replace('<html', f'<html data-theme="{theme}"', 1) if '<html' in base else base
+    html = html.replace('</body>', '') + f'\n<script>document.documentElement.dataset.theme = "{theme}"; window.scrollTo = () => {{}}; {js}</script>\n'
+    open(os.path.join(site, f'{name}.html'), 'w', encoding='utf-8').write(html)
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = socketserver.TCPServer(('127.0.0.1', 0), lambda *a: Quiet(*a, directory=site))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+port = srv.server_address[1]
+# Headless Chrome won't make a window narrower than 500px, so each screen is loaded in a 390px-wide iframe
+# (the iframe is its own phone-sized viewport) and the shot is cropped to it.
+from PIL import Image
+for name in screens:
+    open(os.path.join(site, f'frame-{name}.html'), 'w').write(
+        f'<!doctype html><body style="margin:0"><iframe src="{name}.html" width="{W}" height="{H}" style="border:0;display:block"></iframe>')
+    png = os.path.join(out, f'{name}.png')
+    subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', f'--window-size=600,{H}',
+                    '--force-device-scale-factor=2', '--virtual-time-budget=4000', f'--screenshot={png}',
+                    f'http://127.0.0.1:{port}/frame-{name}.html'], check=True, capture_output=True)
+    Image.open(png).crop((0, 0, W * 2, H * 2)).save(png)
+    print('wrote', png)
+srv.shutdown()

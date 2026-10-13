@@ -11,7 +11,10 @@ function page(playerId, api) {
   const dom = new JSDOM(html, { url: SITE, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
     w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true });
     // Stand-in for Cloudflare's Turnstile widget: hands back the token that the dev API's test secret accepts.
-    w.turnstile = { render: (el, o) => { setTimeout(() => o.callback('XXXX.DUMMY.TOKEN.XXXX'), 0); return 1; }, reset() {}, remove() {} };
+    // Like the real widget: issues a token after render and again after each reset (tokens are single-use).
+    let tsOpts = null;
+    w.turnstile = { render: (el, o) => { tsOpts = o; setTimeout(() => o.callback('XXXX.DUMMY.TOKEN.XXXX'), 0); return 1; },
+                    reset() { setTimeout(() => tsOpts && tsOpts.callback('XXXX.DUMMY.TOKEN.XXXX'), 0); }, remove() {} };
     // Like a browser: resolve relative URLs against the page and send the page's Origin on requests.
     w.fetch = (u, o = {}) => fetch(new URL(u, SITE), { ...o, headers: { ...(o.headers || {}), Origin: new URL(SITE).origin } });
     w.localStorage.setItem('ph:player', JSON.stringify(playerId));
