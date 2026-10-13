@@ -2,7 +2,7 @@
 
 **What it is:** a browser game where you draft five Pokémon (spin a generation, pick one of six, five rounds) into a basketball starting five, set positions, then play four playoff series against random teams. Inspired by 82-0.com and LoLdle's Worlds Mayhem.
 
-**How to run:** `python3 build.py` then open `dist/poke-hoops.html` (single self-contained file; also published as a claude.ai artifact).
+**How to run:** `python3 build.py` then open `dist/index.html` (single self-contained file; also published as a claude.ai artifact).
 Rebuild data from scratch: `python3 build_data.py` (reads `data/*.csv` from PokéAPI), then `build.py`.
 
 **Stack:** vanilla HTML/CSS/JS, no build tooling beyond a Python inliner (Pillow for sprite cropping).
@@ -10,7 +10,7 @@ Rebuild data from scratch: `python3 build_data.py` (reads `data/*.csv` from Pok�
 **Key files**
 - `src/game.html` — the whole game (ratings, chemistry, type edges, sim, UI). `/*__DATA__*/` and `/*__SPRITES__*/` are filled by build.py.
 - `build_data.py` — PokéAPI CSVs -> `data/pokemon.json` (final-stage, non-baby, default forms: 568 Pokémon + type chart).
-- `build.py` — crops sprites, base64-inlines them and the data -> `dist/poke-hoops.html` (~1.8 MB).
+- `build.py` — crops sprites, base64-inlines them and the data -> `dist/index.html` (~1.8 MB).
 
 **Tuning knobs (src/game.html, mirrored in api/src/rules.ts):** position weights `W`, OVR map `29 + 0.82*raw`, `ROUNDS` (series length + opponent target power 73/77/81/85), legendary acceptance `.05` in `sample()` (= about 1 in 17 spins), sim spread (`d / 3.2`).
 
@@ -26,19 +26,20 @@ Rebuild data from scratch: `python3 build_data.py` (reads `data/*.csv` from Pok�
 
 **How it relates:** standalone; not part of the Finance repo. `api/` scores daily runs for the leaderboard. In the game, **Ranked daily** goes through the API. **Play** (free play) never touches it, and if the API can't be reached no ranked run starts: the player stays on the home screen with a message, and Play is still available.
 
-**Run the full game locally:** terminal 1: `cd api && npm run dev`. Terminal 2: `cd dist && python3 -m http.server 8000`, then open http://localhost:8000/poke-hoops.html (`ALLOWED_ORIGIN` in `api/wrangler.toml` is a comma-separated allow list: localhost, 127.0.0.1 and [::] on port 8000 for dev). For production, build with `POKE_API=https://<worker url> python3 build.py`.
+**Run the full game locally:** terminal 1: `cd api && npm run dev`. Terminal 2: `cd dist && python3 -m http.server 8000`, then open http://localhost:8000/ (`ALLOWED_ORIGIN` in `api/wrangler.toml` is a comma-separated allow list: localhost, 127.0.0.1 and [::] on port 8000 for dev). For production, build with `POKE_API=https://<worker url> python3 build.py`.
 **UI test:** with the API running, `node tests/ui.cjs` drives the real page headlessly: a full ranked run, rank and score shown, the leaderboard, a refused second run, resume after reload (same roster, so no free reroll), server down (no game starts), and free play. It needs `jsdom` (`npm i -D jsdom` in `tests/` or run it from a folder that has it).
 The published claude.ai artifact can't call any outside server, so there the daily always plays unranked.
 
 ## api/ (daily leaderboard backend)
 **What it is:** a Cloudflare Worker + D1 (SQLite) API that deals ranked daily runs and scores them on the server.
-**How to run:** `cd api && npm install && npm run db:local && npm run dev` (port 8787). Then `node scripts/smoke.mjs` plays runs and tries each cheat. `npm test` checks the scoring matches the game, and `npm run typecheck` runs the TypeScript checks.
+**How to run:** `cd api && npm install && cp .dev.vars.example .dev.vars && npm run db:local && npm run dev` (port 8787). `.dev.vars` holds the local CORS origins, a dev IP salt and a high daily cap; production values live in `wrangler.toml` plus the `IP_SALT` secret. Then `node scripts/smoke.mjs` plays runs and tries each cheat. `npm test` checks the scoring matches the game, and `npm run typecheck` runs the TypeScript checks.
 **Stack:** TypeScript, Cloudflare Workers, D1, wrangler 4, vitest.
 **Key files**
-- `api/src/index.ts`: routes. `POST /api/runs` starts or resumes today's run. `POST /api/runs/:id/spin {playerId, reroll?: spinId}`. `POST /api/runs/:id/pick {playerId, pokemonId}`. `POST /api/runs/:id/submit {playerId, lineup}`. `GET /api/leaderboard?day=`, cached at the edge for 30s.
+- `api/src/index.ts`: routes. `POST /api/runs` starts or resumes today's run. `POST /api/runs/:id/spin {playerId, reroll?: spinId}`. `POST /api/runs/:id/pick {playerId, pokemonId}`. `POST /api/runs/:id/submit {playerId, lineup}`. `GET /api/leaderboard?day=`, cached 30s in browsers and, on a custom domain only, at Cloudflare's edge (the Cache API is a no-op on workers.dev). The cache key is normalized so junk query strings can't force database reads.
 - `api/src/rules.ts`: the scoring rules, ported from `src/game.html`. `test/game_fixture.json` was exported from the game's own code, so `npm test` catches drift. If you change formulas in the game, regenerate the fixture.
 - `api/migrations/0001_init.sql`: schema. Database constraints enforce one run per player per day, one pick per round and one live roster per round.
-**Deploy (not done yet):** `npx wrangler d1 create poke-hoops`, paste the id into `wrangler.toml`, run `npx wrangler d1 migrations apply poke-hoops --remote`, set `ALLOWED_ORIGIN` to the site URL, then `npm run deploy`.
+**Abuse limits (2026-10-13):** `WRITE_LIMIT` 120 POSTs/min per IP, `START_LIMIT` 10 run starts/min per IP (Workers rate-limit bindings, enforced per Cloudflare location), and `DAILY_RUNS_PER_IP` (20) ranked runs per network per day, counted via `runs.ip_hash` = SHA-256(IP_SALT | day | IP). Request bodies over 2 KB get 413. Verified against a local instance: the 4th run from one IP with the cap at 3 got 429 while another IP got 200; 130 POSTs in a few seconds gave 120 then 10x 429.
+**Deploy:** see `DEPLOY.md`. The site is built to `dist/index.html` plus `dist/_headers` (CSP with the inline script's SHA-256, connect-src limited to `POKE_API`).
 
 ## Design decisions (Wilson, 2026-10-09)
 - **Leaderboard:** daily ranking by team rating. **Ties are fine**, so no tiebreak rule.

@@ -329,10 +329,17 @@ const utcDay = () => new Date().toISOString().slice(0, 10); /* the daily resets 
 /* ---------- ranked daily: the server deals spins and scores the team ---------- */
 const API = /*__API__*/'http://localhost:8787';
 let PLAYER = null;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function playerId() {
-  if (!PLAYER) { PLAYER = store.get('player', null) || crypto.randomUUID(); store.set('player', PLAYER); }
+  if (!PLAYER) {
+    const saved = store.get('player', null);
+    PLAYER = typeof saved === 'string' && UUID_RE.test(saved) ? saved : crypto.randomUUID();
+    store.set('player', PLAYER);
+  }
   return PLAYER;
 }
+/* text that came from the network goes through esc() before it touches innerHTML */
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 async function api(path, body) {
   let res;
@@ -664,7 +671,7 @@ function done() {
   const rows = S.lineup.map((m, i) => ({ m, pos: POS[i], ...(S.stats[m.id] || { pts: 0, reb: 0, ast: 0, gp: 1 }) }));
   const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
   const avg = (v, gp) => (v / gp).toFixed(1);
-  const share = `Poké Hoops ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${S.ranked.rating}` : ''}\n` +
+  const share = `Poké Hoops ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
     S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
     `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
@@ -672,7 +679,7 @@ function done() {
   <section class="phase">
     <div class="banner"><span class="k">${champ ? 'Your team won it all' : 'Your team made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg</span>
-      ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · Power ${S.ranked.rating}</span>` : ''}</div>
+      ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · Power ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
     <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
     <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
@@ -704,18 +711,20 @@ async function board() {
   const body = app.querySelector('#lbody');
   let d;
   try { d = await api(`/api/leaderboard?day=${day}`); }
-  catch (e) { body.innerHTML = `<p class="note">${e.message} Try again in a minute.</p>`; return; }
+  catch (e) { body.innerHTML = `<p class="note">${esc(e.message)} Try again in a minute.</p>`; return; }
   const mine = store.get('lastDaily', null);
+  /* keep only well-formed rows: numbers for rank and rating, and five Pokémon this page knows */
+  d.entries = (Array.isArray(d.entries) ? d.entries : []).filter(e => POS.every(p => BY_ID[e[p.toLowerCase() + '_id']]) && Number.isFinite(+e.rank) && Number.isFinite(+e.rating));
   const isMine = e => mine && mine.day === day && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
   const missing = mine && mine.day === day && !d.entries.some(isMine);
   body.innerHTML = d.entries.length ? `
     <p class="note" style="margin-top:0">Top ${d.entries.length} of today's ranked runs, scored by team Power. Tied teams share a rank. Updates every 30 seconds.</p>
     <div style="overflow-x:auto"><table class="board">
       <thead><tr><th>Rank</th><th>Starting five (PG to C)</th><th style="text-align:right">Power</th></tr></thead>
-      <tbody>${d.entries.map(e => `<tr class="${isMine(e) ? 'me' : ''}"><td class="rk">${e.rank}</td>
+      <tbody>${d.entries.map(e => `<tr class="${isMine(e) ? 'me' : ''}"><td class="rk">${+e.rank}</td>
         <td><div class="team">${POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]).map(m => img(m)).join('')}</div></td>
-        <td class="pw">${e.rating}</td></tr>`).join('')}</tbody></table></div>
-    ${missing ? `<p class="note">Your run (Power ${mine.rating}) will show up within 30 seconds.</p>` : ''}`
+        <td class="pw">${(+e.rating).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
+    ${missing ? `<p class="note">Your run (Power ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}`
     : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
 }
 

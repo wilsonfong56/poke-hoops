@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development (`wrangler dev` reads it; it is gitignored).
+ALLOWED_ORIGIN="http://localhost:8000,http://127.0.0.1:8000,http://[::]:8000"
+IP_SALT="local-dev-salt-not-secret"
+DAILY_RUNS_PER_IP="1000"

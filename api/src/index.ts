@@ -5,7 +5,11 @@ import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon } from './rul
 
 export interface Env {
   DB: D1Database;
-  ALLOWED_ORIGIN: string;
+  ALLOWED_ORIGIN: string;       // comma-separated sites allowed to call the API from a browser
+  IP_SALT: string;              // secret: `wrangler secret put IP_SALT` (dev value lives in .dev.vars)
+  DAILY_RUNS_PER_IP: string;    // ranked runs one network can start per day
+  WRITE_LIMIT: RateLimit;       // every POST, per IP per minute
+  START_LIMIT: RateLimit;       // run starts, per IP per minute
 }
 
 const MONS = (data as { mons: Mon[] }).mons;
@@ -23,13 +27,28 @@ type Run = { id: string; player_id: string; day: string; status: string; rating:
 type Spin = { id: number; run_id: string; round: number; gen: number; offered: string; picked_pokemon_id: number | null };
 
 async function body(req: Request): Promise<Record<string, unknown>> {
-  try { return await req.json(); } catch { throw new HttpError(400, 'Request body must be JSON.'); }
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, 'Request is too large.');
+  let b: unknown;
+  try { b = JSON.parse(text); } catch { throw new HttpError(400, 'Request body must be JSON.'); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'Request body must be a JSON object.');
+  return b as Record<string, unknown>;
 }
 function playerIdFrom(b: Record<string, unknown>): string {
   if (typeof b.playerId !== 'string' || !UUID.test(b.playerId)) throw new HttpError(400, 'playerId must be a UUID.');
   return b.playerId;
 }
 const isUniqueViolation = (e: unknown) => String(e).includes('UNIQUE constraint failed');
+const MAX_BODY_BYTES = 2048; // the largest real request (a submit) is about 200 bytes
+
+// Cloudflare sets CF-Connecting-IP itself, so a client can't fake it in production.
+const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? 'unknown';
+// Raw IPs are never stored: only a salted hash that also changes every day, so it can't be reversed or used to track anyone.
+async function ipHash(env: Env, ip: string, day: string): Promise<string> {
+  if (!env.IP_SALT) throw new Error('IP_SALT is not set. Run `wrangler secret put IP_SALT`.');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${env.IP_SALT}|${day}|${ip}`));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 async function loadRun(env: Env, runId: string, playerId: string): Promise<Run> {
   const run = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(runId).first<Run>();
@@ -57,19 +76,34 @@ const spinView = (s: Spin, rerollsLeft: number) =>
 async function startRun(env: Env, req: Request) {
   const playerId = playerIdFrom(await body(req));
   const day = today();
-  await env.DB.prepare('INSERT OR IGNORE INTO players (id) VALUES (?)').bind(playerId).run();
-  const id = crypto.randomUUID();
-  try {
-    await env.DB.prepare('INSERT INTO runs (id, player_id, day) VALUES (?, ?, ?)').bind(id, playerId, day).run();
-    return { runId: id, day, round: 1, picks: [], rerollsLeft: REROLLS, resumed: false };
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-    // The UNIQUE (player_id, day) constraint fired: this player already has a run today.
+  const resume = async () => {
     const run = await env.DB.prepare('SELECT * FROM runs WHERE player_id = ? AND day = ?').bind(playerId, day).first<Run>();
-    if (!run) throw e;
+    if (!run) return null;
     if (run.status === 'done') throw new HttpError(409, 'You already played today\'s ranked run.');
     const picks = await pickedIds(env, run.id);
     return { runId: run.id, day, round: picks.length + 1, picks, rerollsLeft: await rerollsLeft(env, run.id), resumed: true };
+  };
+  const existing = await resume();
+  if (existing) return existing;
+
+  // New run: cap how many anonymous players one network can start per day, so a script can't farm the leaderboard.
+  if (!(await env.START_LIMIT.limit({ key: clientIp(req) })).success) throw new HttpError(429, 'Too many new runs at once. Wait a minute and try again.');
+  const hash = await ipHash(env, clientIp(req), day);
+  const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM runs WHERE day = ? AND ip_hash = ?').bind(day, hash).first<{ n: number }>();
+  if ((used?.n ?? 0) >= Number(env.DAILY_RUNS_PER_IP || 20)) {
+    throw new HttpError(429, 'Your network has started the most ranked runs allowed today. Free play is still open.');
+  }
+  await env.DB.prepare('INSERT OR IGNORE INTO players (id) VALUES (?)').bind(playerId).run();
+  const id = crypto.randomUUID();
+  try {
+    await env.DB.prepare('INSERT INTO runs (id, player_id, day, ip_hash) VALUES (?, ?, ?, ?)').bind(id, playerId, day, hash).run();
+    return { runId: id, day, round: 1, picks: [], rerollsLeft: REROLLS, resumed: false };
+  } catch (e) {
+    // The UNIQUE (player_id, day) constraint fired: a second request for this player won the race.
+    if (!isUniqueViolation(e)) throw e;
+    const run = await resume();
+    if (!run) throw e;
+    return run;
   }
 }
 
@@ -155,7 +189,8 @@ async function submit(env: Env, req: Request, runId: string) {
   return { rating, rank: (ahead?.n ?? 0) + 1 };
 }
 
-/* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Cached at the edge for 30s. */
+/* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Browsers cache it for 30s; Cloudflare's edge
+   cache also holds it for 30s, but only once the Worker is on a custom domain (the Cache API is a no-op on workers.dev). */
 async function leaderboard(env: Env, url: URL) {
   const day = url.searchParams.get('day') ?? today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'day must look like 2026-10-09.');
@@ -168,6 +203,9 @@ async function leaderboard(env: Env, url: URL) {
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
+  if (req.method === 'POST' && !(await env.WRITE_LIMIT.limit({ key: clientIp(req) })).success) {
+    throw new HttpError(429, 'Too many requests. Slow down and try again in a minute.');
+  }
   const m = url.pathname.match(/^\/api\/runs\/([0-9a-f-]{36})\/(spin|pick|submit)$/);
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
   if (req.method === 'POST' && m) {
@@ -175,18 +213,24 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     return json(await handler(env, req, m[1]));
   }
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
+    // Cache on the normalized URL, so junk query strings can't force a database read on every request.
+    const day = url.searchParams.get('day') ?? today();
+    const key = new Request(`${url.origin}/api/leaderboard?day=${encodeURIComponent(day)}`);
     const cache = caches.default;
-    const hit = await cache.match(req);
+    const hit = await cache.match(key);
     if (hit) return hit;
     const res = json(await leaderboard(env, url), 200, { 'Cache-Control': 'public, max-age=30' });
-    ctx.waitUntil(cache.put(req, res.clone()));
+    ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   }
   throw new HttpError(404, 'Not found.');
 }
 
 function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
+  });
 }
 
 export default {

@@ -2,7 +2,7 @@
 // the title, plus how often legendaries appear. Usage: node tests/balance.cjs [runs]  (needs jsdom)
 const { JSDOM } = require('jsdom');
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '../dist/poke-hoops.html'), 'utf8');
+const html = fs.readFileSync(require('path').join(__dirname, '../dist/index.html'), 'utf8');
 const N = +process.argv[2] || 300;
 const dom = new JSDOM(html, { runScripts: 'dangerously', beforeParse(w) { w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true }); } });
 const out = dom.window.eval(`(() => {

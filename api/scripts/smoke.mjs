@@ -4,8 +4,13 @@ const BASE = process.argv[2] ?? 'http://localhost:8787';
 let failed = 0;
 const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) failed++; };
 
+// Each simulated player gets its own IP so the per-network cap doesn't trip. Locally wrangler passes this
+// header through; in production Cloudflare overwrites it with the real client IP, so it can't be faked there.
+const ipFor = id => `10.${parseInt(id.slice(0, 2), 16)}.${parseInt(id.slice(2, 4), 16)}.${parseInt(id.slice(4, 6), 16)}`;
 async function call(path, body) {
-  const res = await fetch(BASE + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const headers = { 'Content-Type': 'application/json' };
+  if (body?.playerId) headers['CF-Connecting-IP'] = ipFor(body.playerId);
+  const res = await fetch(BASE + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : {});
   return { status: res.status, data: await res.json() };
 }
 
@@ -53,7 +58,14 @@ const probe = await playRun({ cheat: 'probe' });
 console.log(`      cheat-probe run scored ${probe.rating}, rank ${probe.rank}`);
 const scores = [];
 for (let i = 0; i < 8; i++) scores.push((await playRun()).rating);
-const board = await call(`/api/leaderboard?day=${new Date().toISOString().slice(0, 10)}&nocache=${Date.now()}`);
+// The leaderboard is cached for 30s, so wait until it includes these runs instead of passing on a stale empty list.
+let board;
+for (let t = 0; t < 40; t++) {
+  board = await call(`/api/leaderboard?day=${new Date().toISOString().slice(0, 10)}`);
+  if (board.data.entries.length >= 9) break;
+  await new Promise(r => setTimeout(r, 1000));
+}
+check(board.data.entries.length >= 9, `leaderboard shows the ${board.data.entries.length} runs just played (waited out the 30s cache)`);
 const ratings = board.data.entries.map(e => e.rating);
 check(ratings.every((r, i) => i === 0 || r <= ratings[i - 1]), `leaderboard is sorted high to low (${ratings.join(', ')})`);
 check(board.data.entries.every((e, i) => i === 0 || e.rating !== board.data.entries[i - 1].rating || e.rank === board.data.entries[i - 1].rank), 'tied ratings share a rank');

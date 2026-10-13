@@ -1,9 +1,9 @@
-// Exports the game's own scoring (from dist/poke-hoops.html) to api/test/game_fixture.json, so the
+// Exports the game's own scoring (from dist/index.html) to api/test/game_fixture.json, so the
 // server's `npm test` can prove it scores identically. Re-run after changing any rating/ability rule.
 // Usage: python3 build.py && node tests/export_fixture.cjs   (needs jsdom)
 const { JSDOM } = require('jsdom');
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '../dist/poke-hoops.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../dist/index.html'), 'utf8');
 const dom = new JSDOM(html, { runScripts: 'dangerously', beforeParse(w) { w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true }); } });
 const out = dom.window.eval(`(() => {
   const ratings = MONS.map(m => [m.id, POS.map(p => m.r[p])]);

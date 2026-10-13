@@ -1,4 +1,4 @@
-"""Inline data + cropped sprites into dist/poke-hoops.html."""
+"""Inline data + cropped sprites into dist/index.html."""
 import base64, io, json, os
 from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__))
@@ -19,5 +19,31 @@ html = html.replace('/*__SPRITES__*/null', json.dumps(sprites, separators=(',', 
 # Leaderboard API base URL: POKE_API=https://... python3 build.py (defaults to the local dev server)
 html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(os.environ.get('POKE_API', 'http://localhost:8787')))
 os.makedirs(f'{here}/dist', exist_ok=True)
-open(f'{here}/dist/poke-hoops.html', 'w').write(html)
-print(f'{len(html)/1e6:.2f} MB, {len(sprites)} sprites')
+open(f'{here}/dist/index.html', 'w').write(html)
+
+# Security headers for Cloudflare Pages. The Content-Security-Policy allows only this page's own inline
+# script (pinned by its SHA-256 hash), Google Fonts, data: sprites, and calls to the leaderboard API.
+import hashlib, re
+from urllib.parse import urlsplit
+scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+assert len(scripts) == 1, 'expected exactly one inline script'
+script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
+api = urlsplit(os.environ.get('POKE_API', 'http://localhost:8787'))
+csp = '; '.join([
+    "default-src 'none'",
+    f"script-src 'sha256-{script_hash}'",
+    "style-src 'unsafe-inline' https://fonts.googleapis.com",
+    'font-src https://fonts.gstatic.com',
+    'img-src data:',
+    f'connect-src {api.scheme}://{api.netloc}',
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+])
+open(f'{here}/dist/_headers', 'w').write(f'''/*
+  Content-Security-Policy: {csp}
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+''')
+print(f'{len(html)/1e6:.2f} MB, {len(sprites)} sprites -> dist/index.html (+ _headers, API {api.scheme}://{api.netloc})')

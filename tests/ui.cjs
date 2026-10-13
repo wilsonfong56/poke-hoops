@@ -1,10 +1,10 @@
 const { JSDOM } = require('jsdom');
 const fs = require('fs');
-const base = fs.readFileSync(require('path').join(__dirname, '../dist/poke-hoops.html'), 'utf8');
+const base = fs.readFileSync(require('path').join(__dirname, '../dist/index.html'), 'utf8');
 let failed = 0; const check = (ok, l) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${l}`); if (!ok) failed++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function page(playerId, api) {
-  const html = api ? base.replace('"http://localhost:8787"', JSON.stringify(api)) : base;
+  const html = api ? base.replace(/const API = "[^"]*";/, `const API = ${JSON.stringify(api)};`) : base;
   const errors = [];
   const dom = new JSDOM(html, { url: 'http://localhost:8000/', runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
     w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true }); w.fetch = fetch;

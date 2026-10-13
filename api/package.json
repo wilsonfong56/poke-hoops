@@ -7,12 +7,13 @@
     "db:local": "wrangler d1 migrations apply poke-hoops --local",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "db:remote": "wrangler d1 migrations apply poke-hoops --remote"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261009.1",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.7",
+    "vitest": "^5.0.4",
     "wrangler": "^4.149.0"
   }
 }

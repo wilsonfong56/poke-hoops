@@ -22,13 +22,20 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 
 **Requests are safe to repeat.** Repeating a spin returns the same roster, and a reroll must name the roster it replaces, so a double-click or a page reload can't get a free reroll. A test fires three rerolls at once and checks that exactly one is spent.
 
-**The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached at the edge for 30 seconds.
+**The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached for 30 seconds.
+
+## Security
+- **Abuse limits:** per-IP rate limits on every write, plus a daily cap on ranked runs per network, so a script can't farm the leaderboard with throwaway players. Raw IPs are never stored, only a salted hash that changes daily.
+- **Input handling:** every query is parameterized, request bodies are size-capped and type-checked, and text from the network is escaped before it reaches the page.
+- **Content Security Policy:** the site allows only its own script (pinned by its SHA-256 hash), Google Fonts, inline sprites, and calls to its own API. It cannot be framed.
+- **No secrets in the repo:** the IP salt is a Cloudflare secret; player IDs never appear on the leaderboard.
+- **Known limit:** players are anonymous, so a new browser profile is a new player (within the per-network cap). Sign-in would close that gap.
 
 ## Run it locally
 ```bash
-python3 build.py                                  # builds dist/poke-hoops.html (needs Pillow)
-cd api && npm install && npm run db:local && npm run dev   # API on :8787
-cd dist && python3 -m http.server 8000            # open http://localhost:8000/poke-hoops.html
+python3 build.py                                  # builds dist/index.html (needs Pillow)
+cd api && npm install && cp .dev.vars.example .dev.vars && npm run db:local && npm run dev   # API on :8787
+cd dist && python3 -m http.server 8000            # open http://localhost:8000/
 ```
 
 ## Tests
@@ -37,4 +44,4 @@ cd dist && python3 -m http.server 8000            # open http://localhost:8000/p
 - `node tests/ui.cjs`: drives the real page headlessly through ranked play, the leaderboard, resume after reload, and an API outage.
 - `node tests/balance.cjs`: auto-plays hundreds of runs to check difficulty.
 
-More detail: [docs/poke-hoops.md](docs/poke-hoops.md).
+Deploying: [DEPLOY.md](DEPLOY.md). More detail: [docs/poke-hoops.md](docs/poke-hoops.md).
