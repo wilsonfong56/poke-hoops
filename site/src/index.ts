@@ -41,6 +41,8 @@ export default {
     const res = url.pathname.startsWith('/api/') ? await api(req, env, ctx, url) : await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(securityHeaders as Record<string, string>)) out.headers.set(k, v);
+    // The link-preview image is shown inside other sites (Reddit, Discord, iMessage), so it must be embeddable.
+    if (url.pathname === '/og.png') out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     return out;
   },
 };

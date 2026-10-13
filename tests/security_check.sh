@@ -42,6 +42,8 @@ EOF'
 check "the only outside script is Cloudflare Turnstile" '[ "$(grep -oE "<script[^>]+src=\"[^\"]+\"" "$TMP/page.html" | grep -vc "src=\"https://challenges.cloudflare.com/turnstile/")" = 0 ]'
 check "header: frame-src limited to Turnstile" 'grep -qF "frame-src https://challenges.cloudflare.com" <<<"$H"'
 check "link preview: Open Graph image tag present"     'grep -q "<meta property=\"og:image\" content=\"https://pokehoops.net/og.png\">" "$TMP/page.html"'
+check "link preview: og.png may be shown on other sites (CORP cross-origin)" 'curl -sI "$S/og.png" | tr "A-Z" "a-z" | grep -q "cross-origin-resource-policy: cross-origin"'
+check "the page itself stays same-origin only (CORP)"   'grep -qF "cross-origin-resource-policy: same-origin" <<<"$H"'
 check "link preview: og.png is served as a PNG"          '[ "$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "$S/og.png")" = "200 image/png" ]'
 check "page calls the API on its own origin" 'grep -q "const API = \"\";" "$TMP/page.html"'
 
