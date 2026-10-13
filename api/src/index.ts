@@ -218,7 +218,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     const key = new Request(`${url.origin}/api/leaderboard?day=${encodeURIComponent(day)}`);
     const cache = caches.default;
     const hit = await cache.match(key);
-    if (hit) return hit;
+    if (hit) {
+      // Copies served from the cache come back with the zone's default browser TTL (4 hours); keep browsers at 30s.
+      const res = new Response(hit.body, hit);
+      res.headers.set('Cache-Control', 'public, max-age=30');
+      return res;
+    }
     const res = json(await leaderboard(env, url), 200, { 'Cache-Control': 'public, max-age=30' });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;

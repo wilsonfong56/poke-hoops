@@ -2,7 +2,7 @@
 
 Draft five Pokémon into a basketball starting five, set their positions, and try to win four playoff series against random teams. A ranked daily mode puts your team on a global leaderboard.
 
-**Play it:** https://poke-hoops.wilsonfong56.workers.dev
+**Play it:** https://pokehoops.net
 
 Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial fan game: Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats come from [PokéAPI](https://pokeapi.co/).
 
@@ -24,7 +24,7 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 
 **Requests are safe to repeat.** Repeating a spin returns the same roster, and a reroll must name the roster it replaces, so a double-click or a page reload can't get a free reroll. A test fires three rerolls at once and checks that exactly one is spent.
 
-**The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached for 30 seconds.
+**The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached at Cloudflare's edge for 30 seconds, so most reads never reach the database.
 
 ## Security
 - **Abuse limits:** per-IP rate limits on every write, plus a daily cap on ranked runs per network, so a script can't farm the leaderboard with throwaway players. Raw IPs are never stored, only a salted hash that changes daily.

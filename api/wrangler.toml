@@ -1,10 +1,12 @@
 name = "poke-hoops-api"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
+# Custom domain: also turns on the leaderboard edge cache (the Cache API is a no-op on workers.dev).
+routes = [{ pattern = "api.pokehoops.net", custom_domain = true }]
 
 # Production values. `wrangler dev` overrides these from .dev.vars (see .dev.vars.example).
 [vars]
-ALLOWED_ORIGIN = "https://poke-hoops.wilsonfong56.workers.dev"   # the deployed site; comma-separate to allow more than one
+ALLOWED_ORIGIN = "https://pokehoops.net,https://www.pokehoops.net,https://poke-hoops.wilsonfong56.workers.dev"   # the deployed site; comma-separated
 DAILY_RUNS_PER_IP = "20"                           # ranked runs one network (a home, a dorm) can start per day
 # IP_SALT is a secret: `npx wrangler secret put IP_SALT`
 

@@ -2,7 +2,7 @@
 
 Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 database) and the **site** (`site/`, the built page served as static files).
 
-**Live (deployed 2026-10-13):** site https://poke-hoops.wilsonfong56.workers.dev, API https://poke-hoops-api.wilsonfong56.workers.dev. Steps 1-4 below are already done for this account. Everything here fits in Cloudflare's free plan. Run the commands from the `api/` folder unless a step says otherwise.
+**Live (deployed 2026-10-13):** site https://pokehoops.net (also www.pokehoops.net and the old https://poke-hoops.wilsonfong56.workers.dev), API https://api.pokehoops.net. The domains are `routes` with `custom_domain = true` in each `wrangler.toml`; Cloudflare creates their DNS records and certificates on deploy. Steps 1-4 below are already done for this account. Everything here fits in Cloudflare's free plan. Run the commands from the `api/` folder unless a step says otherwise.
 
 ## One-time setup
 
@@ -45,14 +45,16 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
 8. **Allow the site in the API.** Put the site's address from step 7 in `ALLOWED_ORIGIN` in `api/wrangler.toml` and run `npx wrangler deploy` from `api/` again. Otherwise browsers will refuse the API's responses.
 
 ## Check it worked
-- `curl -sI https://poke-hoops.wilsonfong56.workers.dev | grep -i content-security` shows the security policy.
+- `curl -sI https://pokehoops.net | grep -i content-security` shows the security policy.
 - Open the site, play **Ranked daily**, and confirm the top-right chip says "Ranked daily" and your run appears on the leaderboard.
 
 ## Updating later
-- Game change: `POKE_API=https://poke-hoops-api.wilsonfong56.workers.dev python3 build.py`, then `../api/node_modules/.bin/wrangler deploy` from `site/`.
+- Game change: `POKE_API=https://api.pokehoops.net python3 build.py`, then `../api/node_modules/.bin/wrangler deploy` from `site/`.
 - API change: `npx wrangler deploy` from `api/`.
 - New migration file: `npm run db:remote` before deploying the API.
 - Scoring rule change: see "Changing any scoring rule" in `docs/poke-hoops.md`. The game and the API must change together.
 
-## Optional: custom domain
-Attaching a domain you own to the Worker turns on its 30-second edge cache for the leaderboard (Cloudflare's cache does nothing on `workers.dev`). Until then, browsers still cache the leaderboard for 30 seconds each.
+## Custom domain notes
+- `routes` must sit at the top level of `wrangler.toml`, above any `[section]`. Placed after a section header, TOML files it under that section and wrangler silently deploys without the domain.
+- Adding `routes` turns off the Worker's `workers.dev` address unless `workers_dev = true` is set (the site keeps it so old links work; the API doesn't need it).
+- The custom domain turns on the leaderboard's 30-second edge cache. Copies served from that cache come back with the zone's default browser TTL (4 hours), so the API resets `Cache-Control` to 30s on cache hits.

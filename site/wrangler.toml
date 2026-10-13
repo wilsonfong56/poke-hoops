@@ -1,6 +1,12 @@
 # The game page: static files served by Cloudflare (no server code). Build first: `python3 build.py` from the root.
 name = "poke-hoops"
 compatibility_date = "2025-09-01"
+workers_dev = true   # keep the old poke-hoops.wilsonfong56.workers.dev link working
+# Custom domains (Cloudflare creates the DNS records and certificates).
+routes = [
+  { pattern = "pokehoops.net", custom_domain = true },
+  { pattern = "www.pokehoops.net", custom_domain = true },
+]
 
 [assets]
 directory = "../dist"   # index.html + _headers (security policy)
