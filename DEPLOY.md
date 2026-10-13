@@ -42,8 +42,14 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
    ```
    Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder.
 
+## Turnstile (bot check on ranked run starts)
+- Widget "Poké Hoops ranked daily", sitekey `0x4AAAAAAFV2TETIP1OcM0sE` (public, baked in by `build.py --prod`), managed mode, domains pokehoops.net, localhost, 127.0.0.1. Created 2026-10-13.
+- Its secret is the Worker secret `TURNSTILE_SECRET` on poke-hoops-api. Never put it in a file. To rotate or re-store it, follow `.claude/skills/turnstile-spin/SKILL.md` (existing-widget flow), which pipes it straight from `wrangler turnstile widget get` into `wrangler secret put`.
+- Use a Wrangler installed outside the project for any command that touches the secret (`npm i -g wrangler@<version>`), not `npx` or `api/node_modules`.
+- `TURNSTILE_HOSTNAMES` in `api/wrangler.toml` is `pokehoops.net` only. Local dev uses Cloudflare's public always-pass test keys (`.dev.vars.example`).
+
 ## Check it worked
-- `bash tests/security_check.sh` runs 37 checks against the live site and must end with `0 failed`.
+- `bash tests/security_check.sh` runs 40 checks against the live site and must end with `0 failed`.
 - Open the site, play **Ranked daily**, and confirm the top-right chip says "Ranked daily" and your run appears on the leaderboard.
 
 ## Updating later

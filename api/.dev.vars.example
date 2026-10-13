@@ -2,3 +2,7 @@
 ALLOWED_ORIGIN="http://localhost:8000,http://127.0.0.1:8000,http://[::]:8000,http://localhost:8790"
 IP_SALT="local-dev-salt-not-secret"
 DAILY_RUNS_PER_IP="1000"
+# Cloudflare's public always-pass Turnstile TEST secret (not a real secret). It returns hostname example.com.
+TURNSTILE_SECRET="1x0000000000000000000000000000000AA"
+TURNSTILE_HOSTNAMES="localhost,127.0.0.1,example.com"
+TURNSTILE_ALLOW_TEST_KEYS="true"

@@ -9,7 +9,8 @@ preview_urls = false
 [vars]
 ALLOWED_ORIGIN = "https://pokehoops.net"   # writes must come from this page (comma-separate for more)
 DAILY_RUNS_PER_IP = "20"                           # ranked runs one network (a home, a dorm) can start per day
-# IP_SALT is a secret: `npx wrangler secret put IP_SALT`
+TURNSTILE_HOSTNAMES = "pokehoops.net"              # Turnstile tokens must be issued on this page (never localhost here)
+# Secrets (set with `wrangler secret put`, never in this file): IP_SALT, TURNSTILE_SECRET
 
 [[d1_databases]]
 binding = "DB"

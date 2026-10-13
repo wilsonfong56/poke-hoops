@@ -3,6 +3,7 @@
 <link rel="icon" href="__ICON_SVG__" type="image/svg+xml">
 <link rel="icon" href="__ICON_PNG32__" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="__ICON_TOUCH__">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -177,6 +178,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .board tr.me td { background: color-mix(in srgb, var(--gold) 18%, transparent) }
 .abil { font-family: var(--cond); font-size: 13px; line-height: 1.25; color: var(--ink) }
 .abil b { color: var(--gold); letter-spacing: .04em }
+.ts:not(:empty) { margin-top: 12px }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; text-align: center }
 </style>
 
@@ -186,6 +188,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
     <div class="chipbar" id="chips"></div>
   </header>
   <p class="msg" id="msg" role="status" hidden></p>
+  <div id="ts" class="ts"></div>
   <main id="app"></main>
   <p class="foot">Unofficial fan game. Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats from PokéAPI.</p>
 </div>
@@ -353,6 +356,24 @@ async function api(path, body) {
   if (!res.ok) throw new ApiError(res.status, data.error || `The leaderboard server returned an error (${res.status}).`);
   return data;
 }
+/* Turnstile bot check before a ranked run starts (the server verifies the token with Cloudflare).
+   The widget stays invisible unless Cloudflare needs a click. Tokens are single-use, so each start gets a fresh one. */
+const SITEKEY = /*__SITEKEY__*/'1x00000000000000000000AA';
+let tsWidget = null;
+async function turnstileToken() {
+  for (let i = 0; i < 50 && !window.turnstile; i++) await new Promise(r => setTimeout(r, 100));
+  if (!window.turnstile) throw new ApiError(0, 'The bot check could not load. Check your connection.');
+  return new Promise((resolve, reject) => {
+    if (tsWidget !== null) window.turnstile.remove(tsWidget);
+    tsWidget = window.turnstile.render('#ts', {
+      sitekey: SITEKEY, action: 'ranked_start', appearance: 'interaction-only',
+      callback: resolve,
+      'error-callback': () => reject(new ApiError(0, 'The bot check failed.')),
+      'expired-callback': () => reject(new ApiError(0, 'The bot check expired.')),
+    });
+  });
+}
+function resetTurnstile() { if (tsWidget !== null && window.turnstile) window.turnstile.reset(tsWidget); }
 const msgEl = document.getElementById('msg');
 function say(text) { msgEl.textContent = text || ''; msgEl.hidden = !text; }
 
@@ -367,8 +388,9 @@ async function newGame(ranked) {
   S = { ranked: null, phase: 'draft', picks: [], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
   let note = '';
   if (ranked) {
+    say('Checking you are a person…');
     try {
-      const r = await api('/api/runs', {});
+      const r = await api('/api/runs', { 'cf-turnstile-response': await turnstileToken() });
       S.ranked = { runId: r.runId, day: r.day };
       S.picks = r.picks.map(id => BY_ID[id]);
       S.rerolls = r.rerollsLeft;
@@ -379,6 +401,8 @@ async function newGame(ranked) {
       S = null; render();
       say(`${e.message} No ranked run was started. Use Play for an unranked game, or try Ranked daily again in a minute.`);
       return;
+    } finally {
+      resetTurnstile();
     }
   }
   render();

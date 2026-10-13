@@ -8,10 +8,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
 ok()   { echo "PASS  $1"; pass=$((pass+1)); }
-bad()  { echo "FAIL  $1"; fail=$((fail+1)); }
-check(){ if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+bad()  { echo "FAIL  $1$( [ -s "$TMP/last" ] && echo "  [last API reply: $(cat "$TMP/last")]")"; fail=$((fail+1)); }
+check(){ : > "$TMP/last"; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$@"; }
-post() { curl -s -o "$TMP/body" -w '%{http_code}' --max-time 15 -X POST "$S$1" -H 'Content-Type: application/json' "${@:2}"; }
+post() { local c; c=$(curl -s -o "$TMP/body" -w '%{http_code}' --max-time 15 -X POST "$S$1" -H 'Content-Type: application/json' "${@:2}"); echo "HTTP $c $(head -c 120 "$TMP/body")" > "$TMP/last"; echo "$c"; }
 
 echo "== Only one public address"
 check "old site link (workers.dev) is gone"           '[ "$(code https://poke-hoops.wilsonfong56.workers.dev/)" != 200 ]'
@@ -38,13 +38,18 @@ s=re.findall(r"<script>(.*?)</script>",html,re.S); assert len(s)==1
 d=base64.b64encode(hashlib.sha256(s[0].encode()).digest()).decode()
 assert f"sha256-{d}" in h and "unsafe-eval" not in h and "script-src *" not in h
 EOF'
-check "page loads no third-party scripts" '! grep -qE "<script[^>]+src=" "$TMP/page.html"'
+check "the only outside script is Cloudflare Turnstile" '[ "$(grep -oE "<script[^>]+src=\"[^\"]+\"" "$TMP/page.html" | grep -vc "src=\"https://challenges.cloudflare.com/turnstile/")" = 0 ]'
+check "header: frame-src limited to Turnstile" 'grep -qF "frame-src https://challenges.cloudflare.com" <<<"$H"'
 check "page calls the API on its own origin" 'grep -q "const API = \"\";" "$TMP/page.html"'
 
 echo "== API: writes only from the page"
 check "POST with no Origin is refused (403)"          '[ "$(post /api/runs --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
 check "POST from another website is refused (403)"     '[ "$(post /api/runs -H "Origin: https://evil.example" --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
 check "preflight from another website gets no CORS grant for it" '! curl -s -D - -o /dev/null -X OPTIONS -H "Origin: https://evil.example" $S/api/runs | grep -qi "access-control-allow-origin: https://evil.example"'
+check "ranked start with no bot-check token is refused (403)" '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
+# Built outside check(): eval would brace-expand a JSON object containing a comma into two words.
+FAKE_TOKEN_BODY="$(printf '{"playerId":"%s","cf-turnstile-response":"XXXX.DUMMY.TOKEN.XXXX"}' "$(uuidgen | tr A-Z a-z)")"
+check "ranked start with a fake bot-check token is refused (403)" '[ "$(post /api/runs -H "Origin: $S" --data "$FAKE_TOKEN_BODY")" = 403 ]'
 check "oversized body is refused (413)"                '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"$(head -c 6000 /dev/zero | tr "\0" a)\"}")" = 413 ]'
 check "malformed JSON is refused (400)"                '[ "$(post /api/runs -H "Origin: $S" --data "not json")" = 400 ]'
 check "bad player id is refused (400)"                 '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"1 OR 1=1\"}")" = 400 ]'
@@ -58,7 +63,8 @@ echo "== Leaderboard"
 L="$(curl -s "$S/api/leaderboard")"
 check "leaderboard exposes no player or run ids"       '! grep -qiE "player|run_id|ip_hash|\"id\"" <<<"$L"'
 curl -s -o /dev/null "$S/api/leaderboard"; LH="$(curl -s -D - -o /dev/null "$S/api/leaderboard" | tr "A-Z" "a-z")"
-check "leaderboard is served from the edge cache"      'grep -q "cf-cache-status: hit" <<<"$LH"'
+# The 30s cache can expire between two requests, so allow a few tries before calling it a miss.
+check "leaderboard is served from the edge cache"      '(for t in 1 2 3 4; do curl -s -D - -o /dev/null "$S/api/leaderboard" | grep -qi "cf-cache-status: hit" && exit 0; sleep 1; done; exit 1)'
 check "browsers keep it 30s, not hours"                'grep -q "cache-control: public, max-age=30" <<<"$LH"'
 check "junk query strings don't bypass the cache"      'curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit"'
 

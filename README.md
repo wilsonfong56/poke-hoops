@@ -30,11 +30,12 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 ## Security
 - **The API has no public address.** It is reachable only from the site Worker over an internal service binding, at `pokehoops.net/api`. Writes are refused unless they come from the pokehoops.net page (Origin check).
 - **One canonical address over HTTPS:** `http://` and `www.` redirect to `https://pokehoops.net`, with HSTS.
+- **Bot check:** starting a ranked run requires a Cloudflare Turnstile token, verified server-side with siteverify (action `ranked_start`, hostname `pokehoops.net`, fails closed). The widget only appears when Cloudflare needs a click.
 - **Abuse limits:** per-IP rate limits on every write, plus a daily cap on ranked runs per network, so a script can't farm the leaderboard with throwaway players. Raw IPs are never stored, only a salted hash that changes daily.
 - **Input handling:** every query is parameterized, request bodies are size-capped and type-checked, and text from the network is escaped before it reaches the page.
 - **Content Security Policy:** the site allows only its own script (pinned by its SHA-256 hash), Google Fonts, inline sprites, and calls to its own origin. It cannot be framed, and cross-origin isolation headers are set.
 - **No secrets in the repo:** the IP salt is a Cloudflare secret; player IDs never appear on the leaderboard.
-- **Known limit:** players are anonymous, so a new browser profile is a new player (within the per-network cap). Sign-in would close that gap.
+- **Known limit:** players are anonymous, so a new browser profile is a new player (within the per-network cap and the bot check). Sign-in would close that gap.
 
 ## Run it locally
 ```bash
@@ -48,6 +49,6 @@ cd dist && python3 -m http.server 8000            # open http://localhost:8000/
 - `node api/scripts/smoke.mjs`: plays full ranked runs against the API and tries each cheat (unoffered picks, fake scores, double submits, racing rerolls).
 - `node tests/ui.cjs`: drives the real page headlessly through ranked play, the leaderboard, resume after reload, and an API outage.
 - `node tests/balance.cjs`: auto-plays hundreds of runs to check difficulty.
-- `bash tests/security_check.sh`: 37 checks against the live site (only one public address, headers, CSP hash, Origin enforcement, input handling, cache behaviour, no leaked ids, repo secrets, npm audit). Add `--flood` to also confirm the rate limit.
+- `bash tests/security_check.sh`: 40 checks against the live site (only one public address, headers, CSP hash, Origin enforcement, input handling, cache behaviour, no leaked ids, repo secrets, npm audit). Add `--flood` to also confirm the rate limit.
 
 Deploying: [DEPLOY.md](DEPLOY.md). More detail: [docs/poke-hoops.md](docs/poke-hoops.md).

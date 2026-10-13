@@ -12,6 +12,8 @@ const ipFor = id => `10.${parseInt(id.slice(0, 2), 16)}.${parseInt(id.slice(2, 4
 async function call(path, body) {
   const headers = { 'Content-Type': 'application/json', Origin: ORIGIN };
   if (body?.playerId) headers['CF-Connecting-IP'] = ipFor(body.playerId);
+  // Run starts need a Turnstile token; the dev API uses Cloudflare's always-pass test secret.
+  if (path === '/api/runs' && body && !('cf-turnstile-response' in body)) body = { ...body, 'cf-turnstile-response': 'XXXX.DUMMY.TOKEN.XXXX' };
   const res = await fetch(BASE + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : {});
   return { status: res.status, data: await res.json() };
 }
@@ -60,6 +62,10 @@ const noOrigin = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'C
 check(noOrigin.status === 403, `a write with no Origin (a plain script) is refused (${noOrigin.status})`);
 const foreign = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ playerId: crypto.randomUUID() }) });
 check(foreign.status === 403, `a write from another website is refused (${foreign.status})`);
+const noToken = await call('/api/runs', { playerId: crypto.randomUUID(), 'cf-turnstile-response': undefined });
+check(noToken.status === 403, `a run start with no bot-check token is refused (${noToken.status})`);
+const badToken = await call('/api/runs', { playerId: crypto.randomUUID(), 'cf-turnstile-response': { not: 'a string' } });
+check(badToken.status === 403, `a run start with a malformed bot-check token is refused (${badToken.status})`);
 const probe = await playRun({ cheat: 'probe' });
 console.log(`      cheat-probe run scored ${probe.rating}, rank ${probe.rank}`);
 const scores = [];
