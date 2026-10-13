@@ -219,6 +219,15 @@ async function submit(env: Env, req: Request, runId: string) {
   return { rating, rank: (ahead?.n ?? 0) + 1 };
 }
 
+/* POST /api/visit  {playerId} -> count this browser once for today (daily visitors, free play included) */
+async function visit(env: Env, req: Request) {
+  const playerId = playerIdFrom(await body(req));
+  const day = today();
+  await env.DB.prepare('INSERT OR IGNORE INTO visits (day, visitor_id, ip_hash) VALUES (?, ?, ?)')
+    .bind(day, playerId, await ipHash(env, clientIp(req), day)).run();
+  return { ok: true };
+}
+
 /* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Cacheable for 30s; the site Worker
    (site/src/index.ts) holds it in Cloudflare's edge cache. */
 async function leaderboard(env: Env, url: URL) {
@@ -238,6 +247,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   const m = url.pathname.match(/^\/api\/runs\/([0-9a-f-]{36})\/(spin|pick|submit)$/);
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/visit') return json(await visit(env, req));
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];
     return json(await handler(env, req, m[1]));

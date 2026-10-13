@@ -48,6 +48,14 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
 - Use a Wrangler installed outside the project for any command that touches the secret (`npm i -g wrangler@<version>`), not `npx` or `api/node_modules`.
 - `TURNSTILE_HOSTNAMES` in `api/wrangler.toml` is `pokehoops.net` only. Local dev uses Cloudflare's public always-pass test keys (`.dev.vars.example`).
 
+## Branches and CI/CD
+- Work on **`dev`**. Every push runs `.github/workflows/ci.yml` (= `scripts/ci.sh`). Merge `dev` into **`main`** through a pull request once CI is green; `main` is what production runs.
+- Branch protection (require CI before merging into `main`) needs the repo to be public on a free GitHub plan.
+- Cloudflare Workers Builds (connected in the dashboard) should deploy from `main` only, with non-production branch builds off. Suggested settings:
+  - **poke-hoops-api**: root directory `api`, build command `npm ci`, deploy command `npx wrangler deploy`.
+  - **poke-hoops** (site): root directory `/`, build command `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy command `cd site && ../api/node_modules/.bin/wrangler deploy`. Check the first build log: the site build needs Python 3 with Pillow.
+- D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration.
+
 ## Check it worked
 - `bash tests/security_check.sh` runs 40 checks against the live site and must end with `0 failed`.
 - Open the site, play **Ranked daily**, and confirm the top-right chip says "Ranked daily" and your run appears on the leaderboard.

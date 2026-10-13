@@ -1,0 +1,36 @@
+// Daily players from the production database. Usage (from api/): npm run stats
+// Counts ranked players only: free play never touches the server.
+import { execFileSync } from 'node:child_process';
+
+const query = sql => JSON.parse(execFileSync('./node_modules/.bin/wrangler',
+  ['d1', 'execute', 'poke-hoops', '--remote', '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))[0].results;
+
+const days = query(`
+  WITH first AS (SELECT player_id, MIN(day) AS first_day FROM runs GROUP BY player_id)
+  SELECT r.day,
+         COUNT(DISTINCT r.player_id) AS players,
+         SUM(r.status = 'done') AS finished,
+         (SELECT COUNT(*) FROM first f WHERE f.first_day = r.day) AS new_players
+  FROM runs r GROUP BY r.day ORDER BY r.day DESC LIMIT 14`);
+const visits = Object.fromEntries(query(`
+  SELECT day, COUNT(*) AS visitors, COUNT(DISTINCT ip_hash) AS networks FROM visits GROUP BY day ORDER BY day DESC LIMIT 14`)
+  .map(v => [v.day, v]));
+const [t] = query(`
+  SELECT (SELECT COUNT(DISTINCT player_id) FROM runs) AS all_time,
+         (SELECT COUNT(DISTINCT player_id) FROM runs WHERE day >= date('now', '-6 days')) AS last_7_days,
+         (SELECT COUNT(*) FROM (SELECT player_id FROM runs GROUP BY player_id HAVING COUNT(DISTINCT day) >= 2)) AS came_back,
+         (SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE day >= date('now', '-6 days')) AS visitors_7d`);
+
+const peak = Math.max(1, ...days.map(d => d.players));
+console.log('Poké Hoops per day (UTC). Visitors = browsers that opened the game (free play included); ranked = played the ranked daily.\n');
+console.log('day          visitors  networks  ranked  new  finished');
+const allDays = [...new Set([...Object.keys(visits), ...days.map(d => d.day)])].sort().reverse().slice(0, 14);
+const byDay = Object.fromEntries(days.map(d => [d.day, d]));
+const top = Math.max(1, ...allDays.map(day => visits[day]?.visitors ?? 0), peak);
+for (const day of allDays) {
+  const v = visits[day] ?? { visitors: 0, networks: 0 }, d = byDay[day] ?? { players: 0, new_players: 0, finished: 0 };
+  console.log(`${day}  ${String(v.visitors).padStart(8)}  ${String(v.networks).padStart(8)}  ${String(d.players).padStart(6)}  ${String(d.new_players).padStart(3)}  ${String(d.finished).padStart(8)}  ${'█'.repeat(Math.round(v.visitors / top * 30))}`);
+}
+if (!allDays.length) console.log('(no visits yet)');
+console.log(`\nLast 7 days: ${t.visitors_7d} visitors, ${t.last_7_days} ranked players.   All-time ranked players: ${t.all_time}   Came back on 2+ days: ${t.came_back}`);
+console.log('Note: visits are counted from the day this was deployed; earlier days show 0 visitors.');

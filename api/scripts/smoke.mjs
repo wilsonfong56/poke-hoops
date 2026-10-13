@@ -66,6 +66,11 @@ const noToken = await call('/api/runs', { playerId: crypto.randomUUID(), 'cf-tur
 check(noToken.status === 403, `a run start with no bot-check token is refused (${noToken.status})`);
 const badToken = await call('/api/runs', { playerId: crypto.randomUUID(), 'cf-turnstile-response': { not: 'a string' } });
 check(badToken.status === 403, `a run start with a malformed bot-check token is refused (${badToken.status})`);
+const visitor = crypto.randomUUID();
+const v1 = await call('/api/visit', { playerId: visitor }), v2 = await call('/api/visit', { playerId: visitor });
+check(v1.status === 200 && v2.status === 200, `a visit is recorded, and repeating it is harmless (${v1.status}, ${v2.status})`);
+const vBad = await call('/api/visit', { playerId: 'not-a-uuid' });
+check(vBad.status === 400, `a visit with a bad id is refused (${vBad.status})`);
 const probe = await playRun({ cheat: 'probe' });
 console.log(`      cheat-probe run scored ${probe.rating}, rank ${probe.rank}`);
 const scores = [];
