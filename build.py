@@ -14,6 +14,11 @@ for m in data['mons']:
     buf = io.BytesIO(); sq.save(buf, 'PNG', optimize=True)
     sprites[m['id']] = 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
 html = open(f'{here}/src/game.html').read()
+# Tab icon (Pokéball-basketball): SVG for modern browsers, PNG fallbacks; all inlined as data: URIs.
+icon = lambda f, mime: f'data:{mime};base64,' + base64.b64encode(open(f'{here}/src/icons/{f}', 'rb').read()).decode()
+html = (html.replace('__ICON_SVG__', icon('favicon.svg', 'image/svg+xml'))
+            .replace('__ICON_PNG32__', icon('favicon-32.png', 'image/png'))
+            .replace('__ICON_TOUCH__', icon('apple-touch-icon.png', 'image/png')))
 html = html.replace('/*__DATA__*/null', json.dumps(data, separators=(',', ':')))
 html = html.replace('/*__SPRITES__*/null', json.dumps(sprites, separators=(',', ':')))
 # Leaderboard API base URL: POKE_API=https://... python3 build.py (defaults to the local dev server)
