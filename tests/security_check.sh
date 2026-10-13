@@ -39,8 +39,8 @@ s=re.findall(r"<script>(.*?)</script>",html,re.S); assert len(s)==1
 d=base64.b64encode(hashlib.sha256(s[0].encode()).digest()).decode()
 assert f"sha256-{d}" in h and "unsafe-eval" not in h and "script-src *" not in h
 EOF'
-check "the only outside script is Cloudflare Turnstile" '[ "$(grep -oE "<script[^>]+src=\"[^\"]+\"" "$TMP/page.html" | grep -vc "src=\"https://challenges.cloudflare.com/turnstile/")" = 0 ]'
-check "header: frame-src limited to Turnstile" 'grep -qF "frame-src https://challenges.cloudflare.com" <<<"$H"'
+check "page loads no outside scripts" '! grep -qE "<script[^>]+src=" "$TMP/page.html"'
+check "no outside scripts or frames allowed by the CSP" '! grep -qiE "challenges.cloudflare.com|frame-src" <<<"$H"'
 check "phones get the mobile layout (viewport tag)"     'grep -q "<meta name=\"viewport\" content=\"width=device-width" "$TMP/page.html"'
 check "link preview: Open Graph image tag present"     'grep -q "<meta property=\"og:image\" content=\"https://pokehoops.net/og.png\">" "$TMP/page.html"'
 check "link preview: og.png may be shown on other sites (CORP cross-origin)" 'curl -sI "$S/og.png" | tr "A-Z" "a-z" | grep -q "cross-origin-resource-policy: cross-origin"'
@@ -52,10 +52,6 @@ echo "== API: writes only from the page"
 check "POST with no Origin is refused (403)"          '[ "$(post /api/runs --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
 check "POST from another website is refused (403)"     '[ "$(post /api/runs -H "Origin: https://evil.example" --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
 check "preflight from another website gets no CORS grant for it" '! curl -s -D - -o /dev/null -X OPTIONS -H "Origin: https://evil.example" $S/api/runs | grep -qi "access-control-allow-origin: https://evil.example"'
-check "ranked start with no bot-check token is refused (403)" '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
-# Built outside check(): eval would brace-expand a JSON object containing a comma into two words.
-FAKE_TOKEN_BODY="$(printf '{"playerId":"%s","cf-turnstile-response":"XXXX.DUMMY.TOKEN.XXXX"}' "$(uuidgen | tr A-Z a-z)")"
-check "ranked start with a fake bot-check token is refused (403)" '[ "$(post /api/runs -H "Origin: $S" --data "$FAKE_TOKEN_BODY")" = 403 ]'
 check "oversized body is refused (413)"                '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"$(head -c 6000 /dev/zero | tr "\0" a)\"}")" = 413 ]'
 check "malformed JSON is refused (400)"                '[ "$(post /api/runs -H "Origin: $S" --data "not json")" = 400 ]'
 check "bad player id is refused (400)"                 '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"1 OR 1=1\"}")" = 400 ]'

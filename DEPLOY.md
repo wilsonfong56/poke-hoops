@@ -42,11 +42,8 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
    ```
    Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder.
 
-## Turnstile (bot check on ranked run starts)
-- Widget "Poké Hoops ranked daily", sitekey `0x4AAAAAAFV2TETIP1OcM0sE` (public, baked in by `build.py --prod`), managed mode, domains pokehoops.net, localhost, 127.0.0.1. Created 2026-10-13.
-- Its secret is the Worker secret `TURNSTILE_SECRET` on poke-hoops-api. Never put it in a file. To rotate or re-store it, follow `.claude/skills/turnstile-spin/SKILL.md` (existing-widget flow), which pipes it straight from `wrangler turnstile widget get` into `wrangler secret put`.
-- Use a Wrangler installed outside the project for any command that touches the secret (`npm i -g wrangler@<version>`), not `npx` or `api/node_modules`.
-- `TURNSTILE_HOSTNAMES` in `api/wrangler.toml` is `pokehoops.net` only. Local dev uses Cloudflare's public always-pass test keys (`.dev.vars.example`).
+## Bot check (removed 2026-10-13)
+Ranked starts used to require a Cloudflare Turnstile token. It was removed because its checkbox sometimes appeared on page load, and starting a run should never wait. Abuse is bounded by the per-IP rate limits, the 20 ranked runs per network per day, and server-side scoring. The widget (sitekey `0x4AAAAAAFV2TETIP1OcM0sE`) and the `TURNSTILE_SECRET` Worker secret are unused. To bring it back, see commit history and `.claude/skills/turnstile-spin/SKILL.md`.
 
 ## 24/7 monitoring and incident fixer
 - `.github/workflows/monitor.yml` runs `tests/security_check.sh --live` against https://pokehoops.net every 30 minutes (:07 and :37 UTC; GitHub can start scheduled runs a few minutes late). A failure must repeat 60 seconds later to count. Then it opens one GitHub issue labelled `site-down` (GitHub emails you) and wakes the fixer; when checks pass again it closes the issue. It re-enables itself on every run so GitHub's 60-days-without-commits rule can't switch it off.
@@ -61,7 +58,7 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
 - Cloudflare Workers Builds (connected in the dashboard) should deploy from `main` only, with non-production branch builds off. Suggested settings:
   - **poke-hoops-api**: root directory `api`, build command `npm ci`, deploy command `npx wrangler deploy`.
   - **poke-hoops** (site): root directory `/`, build command `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy command `cd site && ../api/node_modules/.bin/wrangler deploy`. Check the first build log: the site build needs Python 3 with Pillow.
-- D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration.
+- D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration, then confirm `npx wrangler d1 migrations list poke-hoops --remote` shows nothing pending. Merging first means the new code queries a column that doesn't exist yet (this broke the leaderboard for ~5 minutes on 2026-10-13).
 
 ## Check it worked
 - `bash tests/security_check.sh` runs 40 checks against the live site and must end with `0 failed`.

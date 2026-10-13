@@ -10,11 +10,6 @@ function page(playerId, api) {
   const errors = [];
   const dom = new JSDOM(html, { url: SITE, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
     w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true });
-    // Stand-in for Cloudflare's Turnstile widget: hands back the token that the dev API's test secret accepts.
-    // Like the real widget: issues a token after render and again after each reset (tokens are single-use).
-    let tsOpts = null;
-    w.turnstile = { render: (el, o) => { tsOpts = o; setTimeout(() => o.callback('XXXX.DUMMY.TOKEN.XXXX'), 0); return 1; },
-                    reset() { setTimeout(() => tsOpts && tsOpts.callback('XXXX.DUMMY.TOKEN.XXXX'), 0); }, remove() {} };
     // Like a browser: resolve relative URLs against the page and send the page's Origin on requests.
     w.fetch = (u, o = {}) => fetch(new URL(u, SITE), { ...o, headers: { ...(o.headers || {}), Origin: new URL(SITE).origin } });
     w.localStorage.setItem('ph:player', JSON.stringify(playerId));
@@ -98,7 +93,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   // a fresh browser (no local flag) gets the answer from the server
   p.w.localStorage.removeItem('ph:daily'); p.click(p.$('#home-btn'));
   p.click(p.$('#daily'));
-  await p.until(() => p.msg() && !p.msg().startsWith('Checking'), 'message');
+  await p.until(() => p.msg(), 'message');
   check(p.msg().includes('already played'), `server refuses a second run: "${p.msg()}"`);
   check(p.$('#chips').textContent.includes('Leaderboard'), 'and sends you to the leaderboard');
 
@@ -112,7 +107,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   const r3 = p.$$('.pcard .nm').map(e => e.textContent).join();
   p = page(other); // "reload"
   p.click(p.$('#daily'));
-  await p.until(() => p.msg() && !p.msg().startsWith('Checking'), 'resume message');
+  await p.until(() => p.msg(), 'resume message');
   check(p.msg().includes('where you left off'), 'reloading resumes the ranked run');
   check(JSON.stringify(p.$$('.slot.filled .nm').map(e => e.textContent)) === JSON.stringify(picked), `picks survive the reload (${picked.join(', ')})`);
   p.click(p.$('#spin')); await p.until(() => p.$$('.pcard').length, 'round 3 roster again');
@@ -121,7 +116,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   // 4. server down -> unranked, still playable
   p = page(crypto.randomUUID(), 'http://localhost:9');
   p.click(p.$('#daily'));
-  await p.until(() => p.msg() && !p.msg().startsWith('Checking'), 'fallback message');
+  await p.until(() => p.msg(), 'fallback message');
   check(p.msg().includes('No ranked run was started') && !!p.$('#play'), `server down: no game starts, you stay home: "${p.msg()}"`);
   p.click(p.$('#daily'));
   await sleep(100);

@@ -26,8 +26,6 @@ import sys
 PROD = '--prod' in sys.argv
 api_base = '' if PROD else os.environ.get('POKE_API', 'http://localhost:8787')
 html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(api_base))
-# Turnstile site key (public). Prod: the pokehoops.net widget. Dev: Cloudflare's always-pass test key.
-html = html.replace("/*__SITEKEY__*/'1x00000000000000000000AA'", json.dumps('0x4AAAAAAFV2TETIP1OcM0sE' if PROD else '1x00000000000000000000AA'))
 os.makedirs(f'{here}/dist', exist_ok=True)
 open(f'{here}/dist/index.html', 'w').write(html)
 shutil.copyfile(f'{here}/src/og.png', f'{here}/dist/og.png')  # link-preview image (tools/make_og.py draws it)
@@ -42,8 +40,7 @@ script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).dec
 connect = "'self'" if PROD else '{0.scheme}://{0.netloc}'.format(urlsplit(api_base))
 csp = '; '.join([
     "default-src 'none'",
-    f"script-src 'sha256-{script_hash}' https://challenges.cloudflare.com",   # + Turnstile, the only outside script
-    'frame-src https://challenges.cloudflare.com',                           # Turnstile renders in an iframe
+    f"script-src 'sha256-{script_hash}'",
     "style-src 'unsafe-inline' https://fonts.googleapis.com",
     'font-src https://fonts.gstatic.com',
     'img-src data:',
