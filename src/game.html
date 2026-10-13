@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">  <!-- without this, phones render the desktop layout shrunk down -->
 <title>Poké Hoops</title>
 <meta name="description" content="Draft five Pokémon across nine generations into a basketball starting five, then win four playoff series. Ranked daily with a global leaderboard.">
 <meta property="og:type" content="website">
@@ -45,7 +46,10 @@
   --jersey: #d9473f; --jersey-ink: #fff8ec; --gold: #e6b450; --court: #3a2f22; --win: #4fb47a; --loss: #e0645b; color-scheme: dark;
 }
 * { box-sizing: border-box }
-body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; padding-inline: 16px; padding-block: 0 48px }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+img { max-width: 100% }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; padding-inline: max(16px, env(safe-area-inset-left)); padding-block: env(safe-area-inset-top) calc(48px + env(safe-area-inset-bottom)) }
 .wrap { max-width: 760px; margin: 0 auto }
 button { font: inherit; color: inherit; cursor: pointer }
 button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px }
@@ -122,7 +126,7 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 @media (max-width: 480px) { .spinner { grid-template-columns: 1fr; justify-items: center; text-align: center } }
 
 .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
-.pcard { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; transition: border-color .12s, transform .12s; min-width: 0 }
+.pcard { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; align-content: start; transition: border-color .12s, transform .12s; min-width: 0 }
 .pcard:hover { border-color: var(--jersey); transform: translateY(-2px) }
 .pcard .top2 { display: flex; justify-content: space-between; align-items: start; gap: 6px }
 .pcard img { width: 72px; height: 72px; margin: -4px 0 -4px -4px }
@@ -130,7 +134,7 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 .ovr small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .12em; color: var(--muted) }
 .pcard .nm { font-family: var(--cond); font-weight: 800; font-size: 18px; line-height: 1.1; overflow-wrap: anywhere }
 .pcard.leg { border-color: var(--gold); background: linear-gradient(160deg, color-mix(in srgb, var(--gold) 16%, var(--card)), var(--card) 60%) }
-.types { display: flex; gap: 4px; flex-wrap: wrap }
+.types { display: flex; gap: 4px; flex-wrap: wrap; align-items: flex-start }
 .type { font-family: var(--cond); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / .25) }
 .pos { font-family: var(--cond); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
 .pos b { color: var(--ink) }
@@ -208,6 +212,18 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .abil b { color: var(--gold); letter-spacing: .04em }
 .ts:not(:empty) { margin-top: 12px }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; text-align: center }
+/* Phone layout. Kept at the END of the stylesheet so these rules win over the base rules above them. */
+@media (max-width: 560px) {
+  .brand { font-size: 19px }
+  .brand small { display: none }                       /* the tagline wrapped awkwardly beside the chips */
+  .chip { font-size: 12px; padding: 3px 8px }
+  table.matrix { min-width: 0 }                        /* fit all five positions on a phone instead of scrolling */
+  .matrix th, .matrix td { padding: 4px 2px }
+  .matrix td.who { min-width: 0; font-size: 14px; gap: 4px }
+  .matrix td.who img { width: 30px; height: 30px }
+  .matrix td.who .note { display: none }
+  .cell { min-width: 0; padding: 7px 2px; font-size: 16px }
+}
 </style>
 
 <div class="wrap">
@@ -353,7 +369,7 @@ function sample(pool, n, used) {
   const out = [], avail = pool.filter(m => !used.has(m.id));
   while (out.length < n && avail.length) {
     const i = Math.floor(rng() * avail.length), m = avail[i];
-    if (m.leg && rng() > .05) continue; /* legendaries are rare: about 1 in 18 spins offers one */
+    if (m.leg && rng() > .05) continue; /* legendaries are rare: about 1 in 17 spins offers one */
     out.push(m); avail.splice(i, 1);
   }
   return out;
@@ -394,21 +410,30 @@ async function api(path, body) {
 /* Turnstile bot check before a ranked run starts (the server verifies the token with Cloudflare).
    The widget stays invisible unless Cloudflare needs a click. Tokens are single-use, so each start gets a fresh one. */
 const SITEKEY = /*__SITEKEY__*/'1x00000000000000000000AA';
-let tsWidget = null;
-async function turnstileToken() {
-  for (let i = 0; i < 50 && !window.turnstile; i++) await new Promise(r => setTimeout(r, 100));
-  if (!window.turnstile) throw new ApiError(0, 'The bot check could not load. Check your connection.');
-  return new Promise((resolve, reject) => {
-    if (tsWidget !== null) window.turnstile.remove(tsWidget);
-    tsWidget = window.turnstile.render('#ts', {
-      sitekey: SITEKEY, action: 'ranked_start', appearance: 'interaction-only',
-      callback: resolve,
-      'error-callback': () => reject(new ApiError(0, 'The bot check failed.')),
-      'expired-callback': () => reject(new ApiError(0, 'The bot check expired.')),
-    });
+/* The check runs in the background as soon as the page loads, so a token is usually ready before the player
+   taps Ranked daily (no wait). Turnstile refreshes it before it expires; after each use a new one is fetched. */
+let tsWidget = null, tsToken = null, tsWaiters = [];
+function startTurnstile() {
+  if (tsWidget !== null || !window.turnstile) return;
+  tsWidget = window.turnstile.render('#ts', {
+    sitekey: SITEKEY, action: 'ranked_start', appearance: 'interaction-only',
+    callback: t => { tsToken = t; tsWaiters.splice(0).forEach(w => w(t)); },
+    'expired-callback': () => { tsToken = null; },
+    'error-callback': () => { tsToken = null; },
   });
 }
-function resetTurnstile() { if (tsWidget !== null && window.turnstile) window.turnstile.reset(tsWidget); }
+(function waitForTurnstile(n) { if (window.turnstile) startTurnstile(); else if (n < 100) setTimeout(() => waitForTurnstile(n + 1), 100); })(0);
+async function turnstileToken() {
+  startTurnstile();
+  if (tsToken) { const t = tsToken; tsToken = null; return t; }   /* ready: no wait at all */
+  if (!window.turnstile) throw new ApiError(0, 'The bot check could not load. Check your connection.');
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ApiError(0, 'The bot check is taking too long.')), 20000);
+    tsWaiters.push(t => { clearTimeout(timer); tsToken = null; resolve(t); });
+  });
+}
+/* tokens are single-use: after a ranked start, fetch the next one in the background */
+function resetTurnstile() { tsToken = null; if (tsWidget !== null && window.turnstile) window.turnstile.reset(tsWidget); }
 const msgEl = document.getElementById('msg');
 function say(text) { msgEl.textContent = text || ''; msgEl.hidden = !text; }
 
@@ -423,7 +448,7 @@ async function newGame(ranked) {
   S = { ranked: null, phase: 'draft', picks: [], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
   let note = '';
   if (ranked) {
-    say('Checking you are a person…');
+    if (!tsToken) say('Checking you are a person…');
     try {
       const r = await api('/api/runs', { 'cf-turnstile-response': await turnstileToken() });
       S.ranked = { runId: r.runId, day: r.day };
@@ -474,7 +499,7 @@ function home() {
     </div>
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's Power is your score on the leaderboard.</p>
     <div class="steps">
-      <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS} rerolls. Legendaries are rare (about 1 in 18 spins) and each has an ability.</span></div>
+      <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS} rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Set positions</b><span>Speed and Sp. Atk make guards. Size, HP and Defense make bigs.</span></div>
       <div class="step"><b>3 · Make the run</b><span>Play-In, then best-of-3, best-of-5 and best-of-7. Type matchups count.</span></div>
     </div>
