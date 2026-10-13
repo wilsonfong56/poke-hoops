@@ -63,7 +63,7 @@ check "browsers keep it 30s, not hours"                'grep -q "cache-control: 
 check "junk query strings don't bypass the cache"      'curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit"'
 
 echo "== Repo and dependencies"
-check "no secrets or personal info tracked in git"     '! git -C "$ROOT" grep -nIiE "@gmail|/Users/|BEGIN (RSA|OPENSSH)|sk-[A-Za-z0-9]{20}|IP_SALT *= *\"[0-9a-f]{32}" -- . ":!*.lock" ":!*package-lock.json" >/dev/null'
+check "no secrets or personal info tracked in git"     '! git -C "$ROOT" grep -nIiE "@gmail|/Users/|BEGIN (RSA|OPENSSH)|sk-[A-Za-z0-9]{20}|IP_SALT *= *\"[0-9a-f]{32}" -- . ":!*.lock" ":!*package-lock.json" ":!tests/security_check.sh" >/dev/null'
 check "local dev settings (.dev.vars) are not tracked" '! git -C "$ROOT" ls-files --error-unmatch api/.dev.vars >/dev/null 2>&1'
 check "npm audit: 0 vulnerabilities"                  '(cd "$ROOT/api" && npm audit --json 2>/dev/null | python3 -c "import json,sys; sys.exit(json.load(sys.stdin)[\"metadata\"][\"vulnerabilities\"][\"total\"])")'
 
