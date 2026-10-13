@@ -57,6 +57,22 @@ h1, h2, h3 { margin: 0; text-wrap: balance }
 .brand { font-family: var(--display); font-size: 22px; letter-spacing: .02em; color: var(--jersey); background: none; border: 0; padding: 0 }
 .brand small { font-family: var(--cond); font-size: 12px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-left: 8px }
 .chipbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.topright { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.helpbtn { font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--jersey); color: var(--jersey); background: transparent; white-space: nowrap }
+.helpbtn:hover { background: var(--jersey); color: var(--jersey-ink) }
+.helpbtn .short { display: none }
+@media (max-width: 420px) { .helpbtn .long { display: none } .helpbtn .short { display: inline } .helpbtn { padding: 4px 11px; font-size: 16px } }
+dialog.help { width: min(640px, calc(100% - 32px)); max-height: calc(100% - 48px); padding: 0; border: 2px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .35) }
+dialog.help::backdrop { background: rgb(18 22 43 / .55) }
+.help-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; background: var(--paper); border-bottom: 3px double var(--line) }
+.help-head h2 { font-family: var(--display); font-size: 24px; color: var(--jersey) }
+.help-body { padding: 2px 18px 22px }
+.help-body h3 { font-family: var(--cond); font-weight: 800; font-size: 19px; letter-spacing: .04em; margin: 18px 0 6px }
+.help-body p, .help-body li { font-size: 15px; line-height: 1.55; margin: 6px 0 }
+.help-body ul { padding-left: 20px; margin: 6px 0 }
+.help-body table { border-collapse: collapse; width: 100%; font-size: 14px }
+.help-body td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top }
+.help-body td:first-child { font-family: var(--cond); font-weight: 800; white-space: nowrap; width: 3.5em }
 .chip { font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border: 1.5px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap }
 .chip b { color: var(--ink) }
 
@@ -197,11 +213,18 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 <div class="wrap">
   <header class="top">
     <button class="brand" id="home-btn" type="button">Poké Hoops<small>Draft · Play · Win</small></button>
-    <div class="chipbar" id="chips"></div>
+    <div class="topright">
+      <div class="chipbar" id="chips"></div>
+      <button class="helpbtn" id="help-btn" type="button" aria-haspopup="dialog" aria-label="How to play"><span class="long">How to play</span><span class="short" aria-hidden="true">?</span></button>
+    </div>
   </header>
   <p class="msg" id="msg" role="status" hidden></p>
   <div id="ts" class="ts"></div>
   <main id="app"></main>
+  <dialog class="help" id="help" aria-labelledby="help-title">
+    <div class="help-head"><h2 id="help-title">How to play</h2><button class="btn ghost small" id="help-close" type="button">Close</button></div>
+    <div class="help-body" id="help-body"></div>
+  </dialog>
   <p class="foot">Unofficial fan game. Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats from PokéAPI.</p>
 </div>
 
@@ -436,11 +459,11 @@ function home() {
   S = null; chips();
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   const dailyDone = store.get('daily', null) === utcDay();
-  const showcase = ['Blaziken', 'Inteleon', 'Mewtwo', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
-  const nums = [3, 4, 15, 21, 15];
+  /* the game's own best lineup for these five, PG to C (same as the link-preview image) */
+  const showcase = ['Inteleon', 'Mewtwo', 'Blaziken', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
   app.innerHTML = `
   <section class="hero">
-    <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${nums[i]}</span></div>`).join('')}</div>
+    <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('')}</div>
     <span class="eyebrow">Nine generations · one starting five</span>
     <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
     <p>Spin a generation, pick one Pokémon from it, and do that five times. Put each one at the position their stats fit, then take your team through four playoff series against random opponents that get stronger every round.</p>
@@ -771,6 +794,49 @@ async function board() {
 if (store.get('visited', null) !== utcDay()) {
   api('/api/visit', {}).then(() => store.set('visited', utcDay()), () => {});
 }
+
+/* ---------- how to play (numbers come from the game's own settings so the guide can't drift) ---------- */
+const helpDlg = document.getElementById('help');
+function openHelp() {
+  document.getElementById('help-body').innerHTML = `
+  <h3>The goal</h3>
+  <p>Draft five Pokémon, put each one at a basketball position, and win ${ROUNDS.length} playoff series in a row.</p>
+  <h3>1 · Draft</h3>
+  <ul>
+    <li>Press <b>Spin</b> to draw a generation, from I (Kanto) to IX (Paldea). You're offered ${PICKS_PER_SPIN} Pokémon from it; take one.</li>
+    <li>Do that five times. You get ${REROLLS} <b>rerolls</b> per run to throw a roster back and spin again.</li>
+    <li>Each card shows the Pokémon's best rating (<b>OVR</b>), its two best positions and its height.</li>
+    <li><b>Legendaries</b> (gold cards) are rare, about 1 in 17 spins, and each has an ability from its main type:</li>
+  </ul>
+  <ul>${Object.entries(ABILITY).map(([key, a]) => `<li><b>${a.name}</b> (${Object.keys(ABILITY_OF_TYPE).filter(t => ABILITY_OF_TYPE[t] === key).join(', ')}): ${a.text}.</li>`).join('')}</ul>
+  <h3>2 · Set positions</h3>
+  <p>Every Pokémon has a rating from 40 to 99 at each position, worked out from its real stats and height:</p>
+  <table>
+    <tr><td>PG</td><td>Speed first, then Sp. Atk</td></tr>
+    <tr><td>SG</td><td>Sp. Atk, Speed and Attack</td></tr>
+    <tr><td>SF</td><td>All-round: Attack, Sp. Atk, Speed and size</td></tr>
+    <tr><td>PF</td><td>Attack and size, then Defense and HP</td></tr>
+    <tr><td>C</td><td>Size, HP and Defense</td></tr>
+  </table>
+  <p>Tap a rating in the table to move that Pokémon to that position, or press <b>Auto-assign</b> for the best fit.</p>
+  <p><b>Chemistry</b> adds or takes away points: many different types (+), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
+  <p><b>Power</b> is Team OVR plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
+  <h3>3 · Playoffs</h3>
+  <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. More Power and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
+  <h3>Ranked daily</h3>
+  <ul>
+    <li>One run a day, resetting at midnight UTC. Your team's Power when you start the playoffs is your score.</li>
+    <li>A quick bot check runs when you start. It's usually invisible.</li>
+    <li>Tied teams share a rank on the <b>Leaderboard</b>. If you reload mid-draft, you pick up where you left off with the same roster.</li>
+  </ul>
+  <h3>Free play</h3>
+  <p>Press <b>Play</b> any time, as often as you like. It isn't ranked.</p>`;
+  if (helpDlg.showModal) helpDlg.showModal(); else helpDlg.setAttribute('open', '');
+}
+const closeHelp = () => { if (helpDlg.close) helpDlg.close(); else helpDlg.removeAttribute('open'); };
+document.getElementById('help-btn').onclick = openHelp;
+document.getElementById('help-close').onclick = closeHelp;
+helpDlg.addEventListener('click', e => { if (e.target === helpDlg) closeHelp(); }); /* tap outside the guide closes it */
 
 document.getElementById('home-btn').onclick = () => { S = null; render(); };
 render();
