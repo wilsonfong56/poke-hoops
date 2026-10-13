@@ -19,9 +19,9 @@ d.text((64, 48), 'NINE GENERATIONS  ·  ONE STARTING FIVE', font=F('BarlowConden
 d.text((60, 86), 'Poké Hoops', font=F('Graduate-Regular.ttf', 112), fill=JERSEY)
 d.text((64, 222), 'Draft a Pokémon five. Win the title.', font=F('BarlowCondensed-Bold.ttf', 50), fill=INK)
 
-# the starting five, standing on the court, with jersey numbers
+# the starting five in the game's own best positions (PG to C), standing on the court
 mons = {m['name']: m['id'] for m in json.load(open(f'{here}/data/pokemon.json'))['mons']}
-five = [('Blaziken', 3), ('Inteleon', 4), ('Mewtwo', 15), ('Bewear', 21), ('Rillaboom', 15)]
+five = [('Inteleon', 'PG'), ('Mewtwo', 'SG'), ('Blaziken', 'SF'), ('Bewear', 'PF'), ('Rillaboom', 'C')]
 slot, x0 = 214, 70
 for i, (name, num) in enumerate(five):
     sp = Image.open(f'{here}/data/sprites/{mons[name]}.png').convert('RGBA')
@@ -31,15 +31,14 @@ for i, (name, num) in enumerate(five):
     cx = x0 + i * slot + slot // 2
     img.paste(sp, (cx - sp.width // 2, 536 - sp.height), sp)
     chip = F('Graduate-Regular.ttf', 30)
-    label = str(num)
+    label = num
     tw = d.textlength(label, font=chip)
     box = [cx - tw / 2 - 12, 548, cx + tw / 2 + 12, 592]
     d.rounded_rectangle(box, radius=6, fill=JERSEY, outline=GOLD, width=3)
     d.text((cx - tw / 2, 551), label, font=chip, fill='#fff8ec')
 
-# address, bottom right
-url_font = F('BarlowCondensed-Bold.ttf', 34)
-d.text((W - 60 - d.textlength('pokehoops.net', font=url_font), 48), 'pokehoops.net', font=url_font, fill=MUTED)
+# No address on the image: every app prints the domain under the card, and the top-right corner sits under
+# Reddit's menu button.
 
 img.save(f'{here}/src/og.png', optimize=True)
 print('wrote src/og.png', img.size, os.path.getsize(f'{here}/src/og.png'), 'bytes')
