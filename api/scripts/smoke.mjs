@@ -47,7 +47,12 @@ async function playRun({ cheat } = {}) {
     check(sixth.status === 409, `no sixth spin after five picks (${sixth.status})`);
     const fake = await call(`${run}/submit`, { playerId, lineup: { PG: 150, SG: 384, SF: 493, PF: 249, C: 250 } });
     check(fake.status === 400, `submitting legendaries you never drafted is rejected (${fake.status})`);
-    const withScore = await call(`${run}/submit`, { playerId, rating: 999, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) });
+    const lineup = Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]]));
+    for (const [bad, why] of [['Shit Squad', 'profanity'], ['x'.repeat(25), 'too long'], ['<script>alert(1)</script>', 'HTML'], [{ a: 1 }, 'not text']]) {
+      const r = await call(`${run}/submit`, { playerId, lineup, teamName: bad });
+      check(r.status === 400, `a team name with ${why} is refused (${r.status})`);
+    }
+    const withScore = await call(`${run}/submit`, { playerId, rating: 999, lineup, teamName: '  Smoke   Test Squad ' });
     check(withScore.status === 200 && withScore.data.rating < 100, `a rating sent by the browser is ignored (server scored ${withScore.data.rating})`);
     const twice = await call(`${run}/submit`, { playerId, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) });
     check(twice.status === 409, `can't submit the same run twice (${twice.status})`);
@@ -86,5 +91,6 @@ check(board.data.entries.length >= 9, `leaderboard shows the ${board.data.entrie
 const ratings = board.data.entries.map(e => e.rating);
 check(ratings.every((r, i) => i === 0 || r <= ratings[i - 1]), `leaderboard is sorted high to low (${ratings.join(', ')})`);
 check(board.data.entries.every((e, i) => i === 0 || e.rating !== board.data.entries[i - 1].rating || e.rank === board.data.entries[i - 1].rank), 'tied ratings share a rank');
+check(board.data.entries.some(e => e.team_name === 'Smoke Test Squad'), 'a valid team name is stored, tidied, and shown on the leaderboard');
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

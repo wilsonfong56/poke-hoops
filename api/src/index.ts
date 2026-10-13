@@ -1,6 +1,7 @@
 // Poke Hoops daily-run API (Cloudflare Worker + D1).
 // The server deals every spin and computes the score; the browser only sends choices.
 import data from '../../data/pokemon.json';
+import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from 'obscenity';
 import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon } from './rules';
 
 export interface Env {
@@ -42,6 +43,21 @@ function playerIdFrom(b: Record<string, unknown>): string {
   return b.playerId;
 }
 const isUniqueViolation = (e: unknown) => String(e).includes('UNIQUE constraint failed');
+
+/* Team names are public, so: up to 24 letters, numbers, spaces and a little punctuation, and a profanity filter. */
+const profanity = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
+const TEAM_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .'&!?-]*$/u;
+function teamNameFrom(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string') throw new HttpError(400, 'The team name must be text.');
+  const name = v.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  if (name.length > 24 || !TEAM_NAME.test(name)) {
+    throw new HttpError(400, 'Team names can be up to 24 letters, numbers and spaces.');
+  }
+  if (profanity.hasMatch(name)) throw new HttpError(400, 'Please pick a different team name.');
+  return name;
+}
 const MAX_BODY_BYTES = 4096; // the largest real request is a run start with a Turnstile token (up to 2048 chars)
 
 // Cloudflare sets CF-Connecting-IP itself, so a client can't fake it in production.
@@ -195,7 +211,7 @@ async function pick(env: Env, req: Request, runId: string) {
   return { round: round + 1, picks: [...picks, pokemonId] };
 }
 
-/* POST /api/runs/:id/submit  {playerId, lineup: {PG, SG, SF, PF, C}} -> the server's score */
+/* POST /api/runs/:id/submit  {playerId, lineup: {PG, SG, SF, PF, C}, teamName?} -> the server's score */
 async function submit(env: Env, req: Request, runId: string) {
   const b = await body(req);
   const run = await loadRun(env, runId, playerIdFrom(b));
@@ -207,11 +223,12 @@ async function submit(env: Env, req: Request, runId: string) {
   if (new Set(ids).size !== 5 || !ids.every(id => picks.includes(id))) {
     throw new HttpError(400, 'The lineup must place each of your five picks at one position.');
   }
+  const teamName = teamNameFrom(b.teamName);
   const rating = teamPower(ids.map(id => BY_ID.get(id)!));
   const res = await env.DB.prepare(
-    `UPDATE runs SET pg_id = ?, sg_id = ?, sf_id = ?, pf_id = ?, c_id = ?, rating = ?, status = 'done',
+    `UPDATE runs SET pg_id = ?, sg_id = ?, sf_id = ?, pf_id = ?, c_id = ?, rating = ?, team_name = ?, status = 'done',
        finished_at = datetime('now') WHERE id = ? AND status = 'drafting'`,
-  ).bind(...ids, rating, runId).run();
+  ).bind(...ids, rating, teamName, runId).run();
   if (res.meta.changes !== 1) throw new HttpError(409, 'This run is already submitted.');
   const ahead = await env.DB
     .prepare(`SELECT COUNT(*) AS n FROM runs WHERE day = ? AND status = 'done' AND rating > ?`)
@@ -234,7 +251,7 @@ async function leaderboard(env: Env, url: URL) {
   const day = url.searchParams.get('day') ?? today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'day must look like 2026-10-09.');
   const { results } = await env.DB.prepare(
-    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, rating, pg_id, sg_id, sf_id, pf_id, c_id
+    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, rating, team_name, pg_id, sg_id, sf_id, pf_id, c_id
        FROM runs WHERE day = ? AND status = 'done' ORDER BY rating DESC LIMIT 100`,
   ).bind(day).all();
   return { day, entries: results };

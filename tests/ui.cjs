@@ -66,17 +66,31 @@ async function draftRounds(p, n, { reroll } = {}) {
   await p.until(() => p.$('.matrix'), 'roles screen');
   // Find Power by its label: an Abilities value is inserted before it when the draft has a Pressure legendary.
   const shownPower = p.$$('.teambar > div').find(d => d.querySelector('.k')?.textContent === 'Power').querySelector('.v').textContent;
+  // a bad team name is caught before anything is sent; then pick a real one
+  const nameBox = p.$('#team-name');
+  nameBox.value = '<b>hi</b>'; nameBox.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+  p.click(p.$('#go'));
+  check(!!p.$('.matrix') && p.msg().includes('Team names can be'), 'a team name with odd characters is caught on the page');
+  const teamName = `UI Squad ${String(Date.now()).slice(-4)}`;
+  p.$('#team-name').value = teamName; p.$('#team-name').dispatchEvent(new p.w.Event('input', { bubbles: true }));
   p.click(p.$('#go'));
   await p.until(() => p.$('.ladder'), 'playoffs');
+  check(p.$('.side h3').textContent === teamName, `the playoffs show your team name (${p.$('.side h3').textContent})`);
+  const mon = p.$('.side [data-mon]');
+  p.click(mon);
+  check(!p.$('.moncard').hidden && p.$('.moncard').textContent.includes('Speed') && p.$('.moncard').textContent.includes('PG'), 'tapping a Pokémon opens its profile card with stats and position ratings');
+  p.click(p.$('.phase-head h2'));
+  check(p.$('.moncard').hidden, 'tapping elsewhere closes the profile card');
   for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const banner = p.$('.banner').textContent;
   check(/Daily rank #\d+ · Power [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
   check(banner.includes(`Power ${shownPower}`), `server score matches the Power shown while setting positions (${shownPower})`);
-  check(p.$('#share').textContent.includes('Ranked daily'), 'share text includes the ranked result');
+  check(p.$('#share').textContent.includes('Ranked daily') && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
   p.click(p.$('#toboard'));
-  await p.until(() => p.$('.board') || p.$('#lbody .note:not(:first-child)') || !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
-  check(!!p.$('.board'), `leaderboard lists today's runs (${p.$$('.board tbody tr').length} rows)`);
-  check(!!p.$('tr.me') || p.$('#lbody').textContent.includes('will show up within 30 seconds'), 'your own run is highlighted, or flagged as arriving within 30s (edge cache)');
+  await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
+  check(!!p.$('.lb'), `leaderboard lists today's teams (${p.$$('.lb-row').length} rows)`);
+  check((!!p.$('.lb-row.me') && p.$('.lb-row.me .lb-name').textContent.includes(teamName)) || p.$('#lbody').textContent.includes('will show up within 30 seconds'), 'your own team is highlighted with its name, or flagged as arriving within 30s (edge cache)');
+  check(p.$$('.lb-row').every(r => r.querySelector('.lb-name').textContent.trim().length > 0) && p.$$('.lb-row .monbtn').length === p.$$('.lb-row').length * 5, 'every leaderboard team has a name and five tappable Pokémon');
   check(!p.errors.length, 'no script errors on the ranked path');
 
   // 2. second ranked attempt the same day
