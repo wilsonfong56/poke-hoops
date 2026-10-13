@@ -2,8 +2,27 @@
 // Counts ranked players only: free play never touches the server.
 import { execFileSync } from 'node:child_process';
 
-const query = sql => JSON.parse(execFileSync('./node_modules/.bin/wrangler',
-  ['d1', 'execute', 'poke-hoops', '--remote', '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))[0].results;
+function query(sql) {
+  let out;
+  try {
+    out = execFileSync('./node_modules/.bin/wrangler',
+      ['d1', 'execute', 'poke-hoops', '--remote', '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) {
+    // wrangler prints its error as JSON on stdout; show the reason and the usual fixes instead of a stack trace.
+    let reason = 'unknown error';
+    try { const err = JSON.parse(e.stdout).error; reason = [err.text, ...(err.notes ?? []).map(n => n.text)].join(' '); } catch {}
+    console.error(`Couldn't read the database: ${reason}`);
+    if (/7403|not authorized|Authentication|10000/.test(reason)) {
+      console.error(`This is a login problem, not a data problem.
+  - If CLOUDFLARE_API_TOKEN is set in this terminal, Wrangler uses it instead of your login. Check with:
+      env | grep -o '^CLOUDFLARE_[A-Z_]*'
+    and clear it with: unset CLOUDFLARE_API_TOKEN
+  - Otherwise log in again: npx wrangler login`);
+    }
+    process.exit(1);
+  }
+  return JSON.parse(out)[0].results;
+}
 
 const days = query(`
   WITH first AS (SELECT player_id, MIN(day) AS first_day FROM runs GROUP BY player_id)
