@@ -1,0 +1,16 @@
+# Uptime timer for pokehoops.net. Cloudflare runs this on a schedule (GitHub's own cron is best-effort and
+# never fired). It has no public address: no fetch handler, no workers.dev, no routes.
+name = "poke-hoops-monitor"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = [
+  "*/5 * * * *",   # quick health check; starts the GitHub monitor only if it fails
+  "13 */6 * * *",  # every 6 hours: start the full GitHub check (headers, CSP, API rules) regardless
+]
+
+# Secret: GITHUB_TOKEN = fine-grained token for wilsonfong56/poke-hoops with only "Actions: read and write".
+# Set it with: npx wrangler secret put GITHUB_TOKEN   (from this folder)
