@@ -61,7 +61,8 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(p.$('#chips').textContent.includes('Ranked daily'), 'daily starts as a ranked run');
   await draftRounds(p, 5, { reroll: true });
   await p.until(() => p.$('.matrix'), 'roles screen');
-  const shownPower = p.$$('.teambar .v')[2].textContent;
+  // Find Power by its label: an Abilities value is inserted before it when the draft has a Pressure legendary.
+  const shownPower = p.$$('.teambar > div').find(d => d.querySelector('.k')?.textContent === 'Power').querySelector('.v').textContent;
   p.click(p.$('#go'));
   await p.until(() => p.$('.ladder'), 'playoffs');
   for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
