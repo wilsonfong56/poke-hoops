@@ -1,0 +1,12 @@
+name = "poke-hoops-api"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:8000,http://127.0.0.1:8000,http://[::]:8000"   # comma-separated; set to the real site's URL in production
+
+[[d1_databases]]
+binding = "DB"
+database_name = "poke-hoops"
+database_id = "00000000-0000-0000-0000-000000000000"   # replaced by `wrangler d1 create poke-hoops` before deploy
+migrations_dir = "migrations"

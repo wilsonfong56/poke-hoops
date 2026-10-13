@@ -1,0 +1,40 @@
+# Poké Hoops
+
+Draft five Pokémon into a basketball starting five, set their positions, and try to win four playoff series against random teams. A ranked daily mode puts your team on a global leaderboard.
+
+Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial fan game: Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats come from [PokéAPI](https://pokeapi.co/).
+
+## How it plays
+1. **Draft:** spin a generation (I to IX) and take one of six Pokémon from it. Five rounds, three rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.
+2. **Set positions:** each Pokémon gets a rating at PG, SG, SF, PF and C from its base stats and height. Chemistry rewards type variety and teammates from the same region.
+3. **Playoffs:** a single-game Play-In, then best-of-3, best-of-5 and best-of-7 against opponents that get stronger each round. Type matchups at each position matter.
+
+## Architecture
+| Part | What it does | Stack |
+|---|---|---|
+| `src/game.html` | The whole game: ratings, chemistry, abilities, simulation, UI | Vanilla JS, one self-contained page |
+| `build.py`, `build_data.py` | Turn PokéAPI CSVs and sprites into one ~1.8 MB HTML file | Python, Pillow |
+| `api/` | Ranked daily runs and the leaderboard | TypeScript, Cloudflare Workers, D1 (SQLite) |
+
+**The server never trusts the browser.** In ranked mode the server deals every spin and records what it offered, accepts a pick only if it was offered, and computes the score itself from the lineup. A score sent by the browser is ignored.
+
+**Database constraints instead of code checks.** One run per player per day, one pick per round, and one live roster per round are unique constraints, so two requests arriving at the same moment cannot sneak past a check.
+
+**Requests are safe to repeat.** Repeating a spin returns the same roster, and a reroll must name the roster it replaces, so a double-click or a page reload can't get a free reroll. A test fires three rerolls at once and checks that exactly one is spent.
+
+**The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached at the edge for 30 seconds.
+
+## Run it locally
+```bash
+python3 build.py                                  # builds dist/poke-hoops.html (needs Pillow)
+cd api && npm install && npm run db:local && npm run dev   # API on :8787
+cd dist && python3 -m http.server 8000            # open http://localhost:8000/poke-hoops.html
+```
+
+## Tests
+- `cd api && npm test`: the server's scoring matches the game's for all 568 Pokémon and 1,000 random lineups.
+- `node api/scripts/smoke.mjs`: plays full ranked runs against the API and tries each cheat (unoffered picks, fake scores, double submits, racing rerolls).
+- `node tests/ui.cjs`: drives the real page headlessly through ranked play, the leaderboard, resume after reload, and an API outage.
+- `node tests/balance.cjs`: auto-plays hundreds of runs to check difficulty.
+
+More detail: [docs/poke-hoops.md](docs/poke-hoops.md).

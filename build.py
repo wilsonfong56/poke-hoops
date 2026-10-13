@@ -1,0 +1,23 @@
+"""Inline data + cropped sprites into dist/poke-hoops.html."""
+import base64, io, json, os
+from PIL import Image
+here = os.path.dirname(os.path.abspath(__file__))
+data = json.load(open(f'{here}/data/pokemon.json'))
+sprites = {}
+for m in data['mons']:
+    im = Image.open(f"{here}/data/sprites/{m['id']}.png").convert('RGBA')
+    x0, y0, x1, y1 = im.getbbox()
+    side = max(x1 - x0, y1 - y0) + 2                      # square crop around the sprite
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    sq = Image.new('RGBA', (side, side))
+    sq.paste(im.crop((cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)), (0, 0))
+    buf = io.BytesIO(); sq.save(buf, 'PNG', optimize=True)
+    sprites[m['id']] = 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+html = open(f'{here}/src/game.html').read()
+html = html.replace('/*__DATA__*/null', json.dumps(data, separators=(',', ':')))
+html = html.replace('/*__SPRITES__*/null', json.dumps(sprites, separators=(',', ':')))
+# Leaderboard API base URL: POKE_API=https://... python3 build.py (defaults to the local dev server)
+html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(os.environ.get('POKE_API', 'http://localhost:8787')))
+os.makedirs(f'{here}/dist', exist_ok=True)
+open(f'{here}/dist/poke-hoops.html', 'w').write(html)
+print(f'{len(html)/1e6:.2f} MB, {len(sprites)} sprites')

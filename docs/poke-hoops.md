@@ -1,0 +1,46 @@
+# Poké Hoops
+
+**What it is:** a browser game where you draft five Pokémon (spin a generation, pick one of six, five rounds) into a basketball starting five, set positions, then play four playoff series against random teams. Inspired by 82-0.com and LoLdle's Worlds Mayhem.
+
+**How to run:** `python3 build.py` then open `dist/poke-hoops.html` (single self-contained file; also published as a claude.ai artifact).
+Rebuild data from scratch: `python3 build_data.py` (reads `data/*.csv` from PokéAPI), then `build.py`.
+
+**Stack:** vanilla HTML/CSS/JS, no build tooling beyond a Python inliner (Pillow for sprite cropping).
+
+**Key files**
+- `src/game.html` — the whole game (ratings, chemistry, type edges, sim, UI). `/*__DATA__*/` and `/*__SPRITES__*/` are filled by build.py.
+- `build_data.py` — PokéAPI CSVs -> `data/pokemon.json` (final-stage, non-baby, default forms: 568 Pokémon + type chart).
+- `build.py` — crops sprites, base64-inlines them and the data -> `dist/poke-hoops.html` (~1.8 MB).
+
+**Tuning knobs (src/game.html, mirrored in api/src/rules.ts):** position weights `W`, OVR map `29 + 0.82*raw`, `ROUNDS` (series length + opponent target power 73/77/81/85), legendary acceptance `.05` in `sample()` (= about 1 in 17 spins), sim spread (`d / 3.2`).
+
+**Legendary abilities** (one per legendary, by main type; decided 2026-10-12, count toward ranked Power):
+- Apex (dragon): rated at least 95 at every position.
+- Pressure (psychic/ghost/dark/poison): their defender plays 5 OVR worse, scored as +1.0 Power each.
+- Weather (fire/water/grass/electric/ice): teammates sharing a type get +3 OVR (max +3 each).
+- Fortress (steel/rock/ground/bug): no type disadvantage in the playoffs, in either direction. Not part of Power, because Power has no opponent.
+- Captain (normal/fighting/fairy/flying): +2 chemistry each, and cancels the 3+ legendaries penalty.
+
+**Changing any scoring rule:** edit it in BOTH `src/game.html` and `api/src/rules.ts`, then run `python3 build.py && node tests/export_fixture.cjs && (cd api && npm test)`. The test fails if the two disagree.
+**Balance check:** `node tests/balance.cjs 400`. Measured 2026-10-12: greedy highest-OVR drafting wins the title 27% (avg Power 83.3, 20% of drafts get a legendary), random drafting 4%; legendaries in 1 in 17 spins. Before abilities and rarity (2026-10-07): 32% / 2%, legendaries in 1 in 3 spins.
+
+**How it relates:** standalone; not part of the Finance repo. `api/` scores daily runs for the leaderboard. In the game, **Ranked daily** goes through the API. **Play** (free play) never touches it, and if the API can't be reached no ranked run starts: the player stays on the home screen with a message, and Play is still available.
+
+**Run the full game locally:** terminal 1: `cd api && npm run dev`. Terminal 2: `cd dist && python3 -m http.server 8000`, then open http://localhost:8000/poke-hoops.html (`ALLOWED_ORIGIN` in `api/wrangler.toml` is a comma-separated allow list: localhost, 127.0.0.1 and [::] on port 8000 for dev). For production, build with `POKE_API=https://<worker url> python3 build.py`.
+**UI test:** with the API running, `node tests/ui.cjs` drives the real page headlessly: a full ranked run, rank and score shown, the leaderboard, a refused second run, resume after reload (same roster, so no free reroll), server down (no game starts), and free play. It needs `jsdom` (`npm i -D jsdom` in `tests/` or run it from a folder that has it).
+The published claude.ai artifact can't call any outside server, so there the daily always plays unranked.
+
+## api/ (daily leaderboard backend)
+**What it is:** a Cloudflare Worker + D1 (SQLite) API that deals ranked daily runs and scores them on the server.
+**How to run:** `cd api && npm install && npm run db:local && npm run dev` (port 8787). Then `node scripts/smoke.mjs` plays runs and tries each cheat. `npm test` checks the scoring matches the game, and `npm run typecheck` runs the TypeScript checks.
+**Stack:** TypeScript, Cloudflare Workers, D1, wrangler 4, vitest.
+**Key files**
+- `api/src/index.ts`: routes. `POST /api/runs` starts or resumes today's run. `POST /api/runs/:id/spin {playerId, reroll?: spinId}`. `POST /api/runs/:id/pick {playerId, pokemonId}`. `POST /api/runs/:id/submit {playerId, lineup}`. `GET /api/leaderboard?day=`, cached at the edge for 30s.
+- `api/src/rules.ts`: the scoring rules, ported from `src/game.html`. `test/game_fixture.json` was exported from the game's own code, so `npm test` catches drift. If you change formulas in the game, regenerate the fixture.
+- `api/migrations/0001_init.sql`: schema. Database constraints enforce one run per player per day, one pick per round and one live roster per round.
+**Deploy (not done yet):** `npx wrangler d1 create poke-hoops`, paste the id into `wrangler.toml`, run `npx wrangler d1 migrations apply poke-hoops --remote`, set `ALLOWED_ORIGIN` to the site URL, then `npm run deploy`.
+
+## Design decisions (Wilson, 2026-10-09)
+- **Leaderboard:** daily ranking by team rating. **Ties are fine**, so no tiebreak rule.
+- **Spins differ per player** (an RNG game, luck should matter), so the daily is NOT one shared seed. Each player gets one ranked run per day.
+- **Planned anti-cheat:** the server deals each spin and records what it offered. On submit it checks the picks were offered and computes the rating itself. Encoding the score on the client was considered and rejected, because the encoder ships to the browser and can be reused to encode a fake score.

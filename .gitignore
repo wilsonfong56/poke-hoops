@@ -1,0 +1,6 @@
+# installed packages and local dev state
+node_modules/
+.wrangler/
+# build output: regenerate with `python3 build.py`
+dist/
+.DS_Store

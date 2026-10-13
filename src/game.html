@@ -1,0 +1,724 @@
+<meta charset="utf-8">
+<title>Poké Hoops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: one centered column, ~760px — a game program you flip through: header strip, then one screen per phase. */
+:root {
+  --paper: #f3ecdf;      /* jersey-program paper */
+  --card: #fbf7ef;
+  --ink: #1d2340;        /* navy trim */
+  --muted: #5d6280;
+  --line: #d9cfbd;
+  --jersey: #c2362f;     /* jersey red */
+  --jersey-ink: #fff8ec;
+  --gold: #d9a43a;       /* piping */
+  --court: #e7c99a;
+  --win: #2f7d4f;
+  --loss: #b23a32;
+  --display: "Graduate", "Rockwell", Georgia, serif;
+  --cond: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #12162b; --card: #1b2040; --ink: #f1ead9; --muted: #a3a8c6; --line: #2d3460;
+  --jersey: #d9473f; --jersey-ink: #fff8ec; --gold: #e6b450; --court: #3a2f22; --win: #4fb47a; --loss: #e0645b; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --paper: #12162b; --card: #1b2040; --ink: #f1ead9; --muted: #a3a8c6; --line: #2d3460;
+  --jersey: #d9473f; --jersey-ink: #fff8ec; --gold: #e6b450; --court: #3a2f22; --win: #4fb47a; --loss: #e0645b; color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; padding-inline: 16px; padding-block: 0 48px }
+.wrap { max-width: 760px; margin: 0 auto }
+button { font: inherit; color: inherit; cursor: pointer }
+button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px }
+h1, h2, h3 { margin: 0; text-wrap: balance }
+.sprite { image-rendering: pixelated; display: block }
+
+/* header strip */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 14px; border-bottom: 3px double var(--line) }
+.brand { font-family: var(--display); font-size: 22px; letter-spacing: .02em; color: var(--jersey); background: none; border: 0; padding: 0 }
+.brand small { font-family: var(--cond); font-size: 12px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-left: 8px }
+.chipbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.chip { font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border: 1.5px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap }
+.chip b { color: var(--ink) }
+
+/* buttons */
+.btn { font-family: var(--cond); font-weight: 800; font-size: 18px; letter-spacing: .1em; text-transform: uppercase; padding: 12px 26px; border-radius: 6px; border: 0; background: var(--jersey); color: var(--jersey-ink); box-shadow: inset 0 -3px 0 rgb(0 0 0 / .2), 0 0 0 2px var(--gold); transition: transform .1s }
+.btn:hover { transform: translateY(-1px) }
+.btn:active { transform: translateY(1px) }
+.btn[disabled] { opacity: .45; cursor: not-allowed; transform: none }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--line) }
+.btn.small { font-size: 14px; padding: 8px 14px }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
+
+/* home */
+.hero { padding-block: 28px 8px; display: grid; gap: 18px }
+.eyebrow { font-family: var(--cond); font-weight: 700; letter-spacing: .2em; text-transform: uppercase; font-size: 13px; color: var(--gold) }
+.hero h1 { font-family: var(--display); font-size: clamp(34px, 8vw, 58px); line-height: 1.02; color: var(--ink) }
+.hero h1 span { color: var(--jersey) }
+.hero p { max-width: 56ch; color: var(--muted); margin: 0; font-size: 16px }
+.lineup { display: flex; gap: 4px; align-items: flex-end; justify-content: center; padding: 12px 8px 0; background: linear-gradient(to top, var(--court) 0 22px, transparent 22px); border-radius: 8px; overflow: hidden }
+.lineup .jer { position: relative; display: grid; justify-items: center }
+.lineup img { width: clamp(64px, 16vw, 120px); height: auto }
+.num { font-family: var(--display); font-size: 13px; background: var(--jersey); color: var(--jersey-ink); border: 2px solid var(--gold); border-radius: 4px; padding: 0 6px; margin-top: -10px; position: relative }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px }
+.step { border-top: 3px solid var(--jersey); padding-top: 8px }
+.step b { font-family: var(--cond); font-size: 17px; letter-spacing: .04em; display: block }
+.step span { color: var(--muted); font-size: 14px }
+@media (max-width: 560px) { .steps { grid-template-columns: 1fr } }
+.statline { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--cond); color: var(--muted); font-size: 14px; letter-spacing: .06em; text-transform: uppercase }
+.statline b { display: block; font-size: 26px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0 }
+
+/* draft */
+.phase { padding-block: 18px; display: grid; gap: 16px }
+.phase-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap }
+.phase-head h2 { font-family: var(--display); font-size: clamp(24px, 5vw, 32px) }
+.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
+.slot { border: 2px dashed var(--line); border-radius: 8px; min-height: 92px; display: grid; place-items: center; text-align: center; padding: 4px; font-family: var(--cond); font-size: 13px; color: var(--muted); min-width: 0 }
+.slot.filled { border: 2px solid var(--gold); background: var(--card); color: var(--ink) }
+.slot img { width: 60px; height: 60px }
+.slot .nm { font-weight: 700; font-size: 13px; line-height: 1.1; overflow-wrap: anywhere }
+
+.spinner { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 16px }
+.reel { width: 132px; height: 92px; border-radius: 8px; background: var(--ink); color: var(--paper); display: grid; place-items: center; overflow: hidden; box-shadow: inset 0 0 0 3px var(--gold) }
+.reel .g { font-family: var(--display); font-size: 40px; line-height: 1 }
+.reel .r { font-family: var(--cond); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; opacity: .8; text-align: center }
+.reel.spinning .g { animation: blur .08s linear infinite }
+@keyframes blur { 50% { transform: translateY(-6px); opacity: .6 } }
+@media (max-width: 480px) { .spinner { grid-template-columns: 1fr; justify-items: center; text-align: center } }
+
+.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
+.pcard { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; transition: border-color .12s, transform .12s; min-width: 0 }
+.pcard:hover { border-color: var(--jersey); transform: translateY(-2px) }
+.pcard .top2 { display: flex; justify-content: space-between; align-items: start; gap: 6px }
+.pcard img { width: 72px; height: 72px; margin: -4px 0 -4px -4px }
+.ovr { font-family: var(--display); font-size: 26px; line-height: 1; text-align: right; font-variant-numeric: tabular-nums }
+.ovr small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .12em; color: var(--muted) }
+.pcard .nm { font-family: var(--cond); font-weight: 800; font-size: 18px; line-height: 1.1; overflow-wrap: anywhere }
+.pcard.leg { border-color: var(--gold); background: linear-gradient(160deg, color-mix(in srgb, var(--gold) 16%, var(--card)), var(--card) 60%) }
+.types { display: flex; gap: 4px; flex-wrap: wrap }
+.type { font-family: var(--cond); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / .25) }
+.pos { font-family: var(--cond); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.pos b { color: var(--ink) }
+
+/* role assignment matrix */
+.matrix-wrap { overflow-x: auto; border: 2px solid var(--line); border-radius: 10px; background: var(--card) }
+table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-variant-numeric: tabular-nums }
+.matrix th, .matrix td { padding: 6px; text-align: center; border-bottom: 1px solid var(--line) }
+.matrix tr:last-child td { border-bottom: 0 }
+.matrix th { font-family: var(--cond); font-size: 13px; letter-spacing: .12em; color: var(--muted) }
+.matrix td.who { text-align: left; display: flex; align-items: center; gap: 6px; font-family: var(--cond); font-weight: 700; font-size: 16px; min-width: 150px }
+.matrix td.who img { width: 44px; height: 44px }
+.cell { width: 100%; min-width: 52px; padding: 8px 4px; border-radius: 6px; border: 2px solid transparent; background: transparent; font-family: var(--cond); font-weight: 700; font-size: 18px }
+.cell:hover { border-color: var(--line) }
+.cell.on { background: var(--jersey); color: var(--jersey-ink); border-color: var(--gold) }
+.teambar { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--ink); color: var(--paper); border-radius: 10px; padding: 12px 16px }
+.teambar .k { font-family: var(--cond); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .75 }
+.teambar .v { font-family: var(--display); font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums }
+.chem { display: grid; gap: 4px; font-size: 14px; color: var(--muted) }
+.chem li { list-style: none }
+.chem ul { margin: 0; padding: 0; display: grid; gap: 3px }
+.plus { color: var(--win); font-weight: 600 } .minus { color: var(--loss); font-weight: 600 }
+
+/* bracket + series */
+.ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.rung { border: 2px solid var(--line); border-radius: 8px; padding: 8px; font-family: var(--cond); text-align: center; min-width: 0 }
+.rung .t { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted) }
+.rung .s { font-weight: 800; font-size: 16px; overflow-wrap: anywhere }
+.rung.cur { border-color: var(--jersey); box-shadow: 0 0 0 2px var(--gold) }
+.rung.won { border-color: var(--win) } .rung.won .s { color: var(--win) }
+.rung.lost { border-color: var(--loss) } .rung.lost .s { color: var(--loss) }
+@media (max-width: 480px) { .ladder { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: start }
+.side { background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0 }
+.side h3 { font-family: var(--cond); font-weight: 800; font-size: 19px; line-height: 1.1 }
+.side .meta { font-family: var(--cond); color: var(--muted); font-size: 13px; letter-spacing: .06em }
+.five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin-top: 6px }
+.five div { display: grid; justify-items: center; font-family: var(--cond); font-size: 11px; color: var(--muted); min-width: 0 }
+.five img { width: 100%; max-width: 56px; height: auto }
+.vsmark { font-family: var(--display); font-size: 22px; color: var(--jersey); align-self: center }
+@media (max-width: 560px) { .vs { grid-template-columns: 1fr } .vsmark { justify-self: center } }
+.mu { display: grid; gap: 4px; font-size: 14px }
+.mu div { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; border-bottom: 1px dotted var(--line); padding-block: 3px }
+.mu .p { font-family: var(--cond); font-weight: 800; color: var(--muted) }
+.mu .e { font-family: var(--cond); font-weight: 700; font-variant-numeric: tabular-nums }
+.games { display: grid; gap: 6px }
+.game { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--card); border-left: 5px solid var(--line); border-radius: 6px; padding: 8px 12px; animation: drop .35s ease-out both }
+.game.w { border-left-color: var(--win) } .game.l { border-left-color: var(--loss) }
+.game .gn { font-family: var(--cond); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
+.game .sc { font-family: var(--display); font-size: 22px; font-variant-numeric: tabular-nums; text-align: right }
+.game .gl { font-size: 13px; color: var(--muted); min-width: 0 }
+@keyframes drop { from { opacity: .3; transform: translateY(-6px) } }
+@media (prefers-reduced-motion: reduce) { .game, .reel.spinning .g { animation: none } .pcard, .btn { transition: none } }
+.banner { text-align: center; padding: 20px 12px; border-radius: 12px; background: var(--ink); color: var(--paper); display: grid; gap: 6px; box-shadow: inset 0 0 0 3px var(--gold) }
+.banner .k { font-family: var(--cond); letter-spacing: .24em; text-transform: uppercase; font-size: 13px; opacity: .8 }
+.banner .v { font-family: var(--display); font-size: clamp(30px, 8vw, 50px); line-height: 1.05; color: var(--gold) }
+.box { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px }
+.box th { font-family: var(--cond); letter-spacing: .1em; font-size: 12px; color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 2px solid var(--line) }
+.box td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line) }
+.box th:first-child, .box td:first-child { text-align: left }
+.box td:first-child { display: flex; gap: 6px; align-items: center; font-weight: 600 }
+.box img { width: 32px; height: 32px }
+.share { white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--card); border: 2px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; overflow-x: auto }
+.note { color: var(--muted); font-size: 13px }
+.msg { margin: 12px 0 0; padding: 10px 14px; border-left: 4px solid var(--jersey); background: var(--card); border-radius: 6px; font-size: 14px }
+.board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.board th { font-family: var(--cond); letter-spacing: .1em; font-size: 12px; color: var(--muted); text-align: left; padding: 4px 6px; border-bottom: 2px solid var(--line) }
+.board td { padding: 4px 6px; border-bottom: 1px solid var(--line) }
+.board .rk { font-family: var(--display); font-size: 18px; width: 48px }
+.board .pw { font-family: var(--display); font-size: 18px; text-align: right }
+.board .team { display: flex; gap: 2px }
+.board .team img { width: 40px; height: 40px }
+.board tr.me td { background: color-mix(in srgb, var(--gold) 18%, transparent) }
+.abil { font-family: var(--cond); font-size: 13px; line-height: 1.25; color: var(--ink) }
+.abil b { color: var(--gold); letter-spacing: .04em }
+.foot { margin-top: 32px; color: var(--muted); font-size: 12px; text-align: center }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <button class="brand" id="home-btn" type="button">Poké Hoops<small>Draft · Play · Win</small></button>
+    <div class="chipbar" id="chips"></div>
+  </header>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <main id="app"></main>
+  <p class="foot">Unofficial fan game. Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats from PokéAPI.</p>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const SPRITES = /*__SPRITES__*/null;
+const MONS = DATA.mons, EFF = DATA.eff;
+const BY_ID = Object.fromEntries(MONS.map(m => [m.id, m]));
+const POS = ['PG', 'SG', 'SF', 'PF', 'C'];
+const POS_NAME = { PG: 'Point Guard', SG: 'Shooting Guard', SF: 'Small Forward', PF: 'Power Forward', C: 'Center' };
+const GENS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+const REGION = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
+const TYPE_COLOR = { normal: '#9a9a78', fire: '#e0702b', water: '#4f7fe0', electric: '#d6aa12', grass: '#5ea83a', ice: '#5fb8b8', fighting: '#b0322a', poison: '#94409a', ground: '#c49a48', flying: '#8a78dc', psychic: '#e8507c', bug: '#8e9c1c', rock: '#a8902e', ghost: '#634e8a', dragon: '#6034e8', dark: '#634e40', steel: '#8a8aa8', fairy: '#d0709a' };
+const ROUNDS = [
+  { key: 'Play-In', bo: 1, target: 73 },
+  { key: 'Quarterfinal', bo: 3, target: 77 },
+  { key: 'Semifinal', bo: 5, target: 81 },
+  { key: 'Final', bo: 7, target: 85 },
+];
+const PICKS_PER_SPIN = 6, REROLLS = 3;
+
+/* ---------- ratings ---------- */
+const W = {
+  PG: { spe: .40, spa: .25, spd: .10, atk: .10, hp: .05, size: .10 },
+  SG: { spa: .35, spe: .25, atk: .20, spd: .10, size: .10 },
+  SF: { atk: .22, spa: .22, spe: .18, def: .10, hp: .10, size: .18 },
+  PF: { atk: .30, def: .18, hp: .14, spe: .10, size: .28 },
+  C:  { def: .22, hp: .22, atk: .16, spd: .10, size: .30 },
+};
+const sizeScore = m => Math.max(0, Math.min(100, 50 + 35 * Math.log2(Math.max(m.h, 1) / 10 / 1.5)));
+function rating(m, p) {
+  let r = 0;
+  for (const [k, w] of Object.entries(W[p])) r += w * (k === 'size' ? sizeScore(m) : Math.min(m[k], 160) / 160 * 100);
+  return Math.max(40, Math.min(99, Math.round(29 + 0.82 * r)));
+}
+/* ---------- legendary abilities: one per legendary, by its main type (the server scores these too: api/src/rules.ts) ---------- */
+const ABILITY_OF_TYPE = {
+  dragon: 'apex',
+  psychic: 'pressure', ghost: 'pressure', dark: 'pressure', poison: 'pressure',
+  fire: 'weather', water: 'weather', grass: 'weather', electric: 'weather', ice: 'weather',
+  steel: 'fortress', rock: 'fortress', ground: 'fortress', bug: 'fortress',
+  normal: 'captain', fighting: 'captain', fairy: 'captain', flying: 'captain',
+};
+const ABILITY = {
+  apex: { name: 'Apex', text: 'Rated at least 95 at every position' },
+  pressure: { name: 'Pressure', text: 'The player guarding them plays 5 OVR worse' },
+  weather: { name: 'Weather', text: 'Teammates who share a type get +3 OVR' },
+  fortress: { name: 'Fortress', text: 'Your team takes no type disadvantage in the playoffs' },
+  captain: { name: 'Captain', text: '+2 chemistry, and no penalty for stacking legendaries' },
+};
+const abilityOf = m => m.leg ? ABILITY_OF_TYPE[m.types[0]] : null;
+const abilityLine = m => { const a = ABILITY[abilityOf(m)]; return a ? `<div class="abil"><b>★ ${a.name}</b> · ${a.text}</div>` : ''; };
+
+for (const m of MONS) {
+  m.r = Object.fromEntries(POS.map(p => [p, rating(m, p)]));
+  if (abilityOf(m) === 'apex') for (const p of POS) m.r[p] = Math.max(m.r[p], 95);
+  m.best = Math.max(...Object.values(m.r));
+}
+const heightTxt = m => { const inch = Math.round(m.h * 3.937); return `${Math.floor(inch / 12)}'${inch % 12}"`; };
+
+/* best assignment of 5 mons to 5 positions (120 permutations) */
+function bestAssign(team) {
+  let best = null, bestSum = -1;
+  const perm = (arr, l = 0) => {
+    if (l === arr.length) { const s = arr.reduce((a, m, i) => a + m.r[POS[i]], 0); if (s > bestSum) { bestSum = s; best = arr.slice(); } return; }
+    for (let i = l; i < arr.length; i++) { [arr[l], arr[i]] = [arr[i], arr[l]]; perm(arr, l + 1); [arr[l], arr[i]] = [arr[i], arr[l]]; }
+  };
+  perm(team.slice());
+  return best;
+}
+
+/* chemistry: what makes five Pokémon a team */
+function chemistry(lineup) {
+  const items = [];
+  const types = new Set(lineup.flatMap(m => m.types));
+  const div = Math.min(3, Math.max(-2, types.size - 6));
+  if (div) items.push([div, div > 0 ? `${types.size} different types on the floor` : `Only ${types.size} types, easy to scheme against`]);
+  const gens = {}; lineup.forEach(m => gens[m.gen] = (gens[m.gen] || 0) + 1);
+  const pairs = Object.values(gens).reduce((a, c) => a + c * (c - 1) / 2, 0);
+  if (pairs) items.push([Math.min(2, pairs * .5), `${REGION[+Object.entries(gens).sort((a, b) => b[1] - a[1])[0][0] - 1]} teammates know each other`]);
+  const captains = lineup.filter(m => abilityOf(m) === 'captain');
+  if (captains.length) items.push([2 * captains.length, `${captains.map(m => m.name).join(' and ')} run${captains.length > 1 ? '' : 's'} the huddle (Captain)`]);
+  const legs = lineup.filter(m => m.leg).length;
+  if (legs >= 3 && !captains.length) items.push([-(legs - 2) * 1.5, `${legs} legendaries fighting over shots`]);
+  const bigs = lineup.filter(m => m.h >= 15).length;
+  if (bigs === 0) items.push([-2, 'No one over 4\'11", you get crushed on the boards']);
+  const tiny = lineup.find(m => m.h <= 4);
+  if (tiny && lineup.indexOf(tiny) === 0) items.push([1, `${tiny.name} is impossible to pick up full court`]);
+  const total = Math.round(items.reduce((a, [v]) => a + v, 0) * 10) / 10;
+  return { total, items };
+}
+/* what legendary abilities do to a lineup: Weather boosts by slot, Pressure as Power, and a line per ability */
+function abilities(lineup) {
+  const boost = [0, 0, 0, 0, 0], items = [];
+  let bonus = 0;
+  lineup.forEach((m, i) => {
+    const a = abilityOf(m);
+    if (!a) return;
+    if (a === 'weather') {
+      const helped = lineup.filter((t, j) => j !== i && t.types.some(x => m.types.includes(x)));
+      lineup.forEach((t, j) => { if (j !== i && t.types.some(x => m.types.includes(x))) boost[j] = 3; });
+      items.push([m, helped.length ? `${helped.map(t => t.name).join(', ')} +3 OVR` : 'No teammate shares a type, so no boost']);
+    } else if (a === 'pressure') {
+      bonus += 1; /* the defender playing 5 OVR worse moves the matchup by 5 / 5 players = 1.0 team Power */
+      items.push([m, 'Their defender plays 5 OVR worse (+1.0 Power)']);
+    } else items.push([m, ABILITY[a].text]);
+  });
+  return { boost, bonus, items };
+}
+const teamOvr = lineup => { const { boost } = abilities(lineup); return Math.round(lineup.reduce((a, m, i) => a + Math.min(99, m.r[POS[i]] + boost[i]), 0) / 5 * 10) / 10; };
+/* Power: the ranked daily score */
+const teamPower = lineup => Math.round((teamOvr(lineup) + chemistry(lineup).total + abilities(lineup).bonus) * 10) / 10;
+
+/* type edge between two players: best attacking type multiplier, both ways */
+function mult(atk, defTypes) { return defTypes.reduce((x, t) => x * ((EFF[atk] || {})[t] ?? 1), 1); }
+function edge(a, b) {
+  const off = Math.max(...a.types.map(t => mult(t, b.types)));
+  const def = Math.max(...b.types.map(t => mult(t, a.types)));
+  return Math.log2(off) - Math.log2(def); /* +1 = you hit them 2x harder than they hit you */
+}
+
+/* ---------- rng ---------- */
+const rng = Math.random;
+const pick = arr => arr[Math.floor(rng() * arr.length)];
+function sample(pool, n, used) {
+  const out = [], avail = pool.filter(m => !used.has(m.id));
+  while (out.length < n && avail.length) {
+    const i = Math.floor(rng() * avail.length), m = avail[i];
+    if (m.leg && rng() > .05) continue; /* legendaries are rare: about 1 in 18 spins offers one */
+    out.push(m); avail.splice(i, 1);
+  }
+  return out;
+}
+const gauss = () => { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+/* ---------- storage (convenience only) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ph:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ph:' + k, JSON.stringify(v)); } catch {} },
+};
+const utcDay = () => new Date().toISOString().slice(0, 10); /* the daily resets at midnight UTC, same as the server */
+
+/* ---------- ranked daily: the server deals spins and scores the team ---------- */
+const API = /*__API__*/'http://localhost:8787';
+let PLAYER = null;
+function playerId() {
+  if (!PLAYER) { PLAYER = store.get('player', null) || crypto.randomUUID(); store.set('player', PLAYER); }
+  return PLAYER;
+}
+class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId: playerId(), ...body }) } : {});
+  } catch { throw new ApiError(0, 'Could not reach the leaderboard server.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error || `The leaderboard server returned an error (${res.status}).`);
+  return data;
+}
+const msgEl = document.getElementById('msg');
+function say(text) { msgEl.textContent = text || ''; msgEl.hidden = !text; }
+
+/* ---------- state ---------- */
+let S = null;
+const app = document.getElementById('app');
+const img = (m, cls = 'sprite') => `<img class="${cls}" src="${SPRITES[m.id]}" alt="${m.name}" width="96" height="96">`;
+const typeTags = m => `<div class="types">${m.types.map(t => `<span class="type" style="background:${TYPE_COLOR[t]}">${t}</span>`).join('')}</div>`;
+const fmt = v => (v > 0 ? '+' : '') + v;
+
+async function newGame(ranked) {
+  S = { ranked: null, phase: 'draft', picks: [], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
+  let note = '';
+  if (ranked) {
+    try {
+      const r = await api('/api/runs', {});
+      S.ranked = { runId: r.runId, day: r.day };
+      S.picks = r.picks.map(id => BY_ID[id]);
+      S.rerolls = r.rerollsLeft;
+      if (S.picks.length === 5) { S.phase = 'roles'; S.lineup = bestAssign(S.picks); }
+      if (r.resumed) note = 'Picking up your ranked run where you left off.';
+    } catch (e) {
+      if (e.status === 409) { store.set('daily', utcDay()); S = { phase: 'board' }; render(); say(e.message); return; }
+      S = null; render();
+      say(`${e.message} No ranked run was started. Use Play for an unranked game, or try Ranked daily again in a minute.`);
+      return;
+    }
+  }
+  render();
+  say(note);
+}
+
+function chips() {
+  const c = document.getElementById('chips');
+  if (!S || S.phase === 'home') { c.innerHTML = ''; return; }
+  if (S.phase === 'board') { c.innerHTML = '<span class="chip">Leaderboard</span>'; return; }
+  c.innerHTML = `<span class="chip">${S.ranked ? 'Ranked daily · ' + S.ranked.day : 'Free play'}</span>` +
+    (S.phase === 'draft' ? `<span class="chip">Rerolls <b>${S.rerolls}</b></span>` : '');
+}
+
+function render() { say(''); chips(); ({ home, draft, roles, bracket, done, board })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
+
+/* ---------- home ---------- */
+function home() {
+  S = null; chips();
+  const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
+  const dailyDone = store.get('daily', null) === utcDay();
+  const showcase = ['Blaziken', 'Inteleon', 'Mewtwo', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  const nums = [3, 4, 15, 21, 15];
+  app.innerHTML = `
+  <section class="hero">
+    <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${nums[i]}</span></div>`).join('')}</div>
+    <span class="eyebrow">Nine generations · one starting five</span>
+    <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
+    <p>Spin a generation, pick one Pokémon from it, and do that five times. Put each one at the position their stats fit, then take your team through four playoff series against random opponents that get stronger every round.</p>
+    <div class="row">
+      <button class="btn" id="play" type="button">Play</button>
+      <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
+      <button class="btn ghost small" id="lb" type="button">Leaderboard</button>
+    </div>
+    <p class="note" style="margin:0">Ranked daily: one run a day. Your team's Power is your score on the leaderboard.</p>
+    <div class="steps">
+      <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS} rerolls. Legendaries are rare (about 1 in 18 spins) and each has an ability.</span></div>
+      <div class="step"><b>2 · Set positions</b><span>Speed and Sp. Atk make guards. Size, HP and Defense make bigs.</span></div>
+      <div class="step"><b>3 · Make the run</b><span>Play-In, then best-of-3, best-of-5 and best-of-7. Type matchups count.</span></div>
+    </div>
+    <div class="statline">
+      <div><b>${st.played}</b>Runs</div>
+      <div><b>${st.titles}</b>Titles</div>
+      <div><b>${st.best >= 0 ? (st.best === 4 ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best finish</div>
+      <div><b>${st.streak}</b>Title streak</div>
+    </div>
+  </section>`;
+  app.querySelector('#play').onclick = () => newGame(false);
+  app.querySelector('#daily').onclick = () => newGame(true);
+  app.querySelector('#lb').onclick = () => { S = { phase: 'board' }; render(); };
+}
+
+/* ---------- draft ---------- */
+function slotsHtml(list, labels) {
+  return `<div class="slots">${[0, 1, 2, 3, 4].map(i => {
+    const m = list[i];
+    return m ? `<div class="slot filled">${img(m)}<span class="nm">${m.name}</span>${labels ? `<span>${labels[i]}</span>` : ''}</div>`
+      : `<div class="slot">Pick ${i + 1}</div>`;
+  }).join('')}</div>`;
+}
+function topPos(m) { return POS.slice().sort((a, b) => m.r[b] - m.r[a]).slice(0, 2); }
+function draft() {
+  const n = S.picks.length;
+  const sp = S.spin;
+  app.innerHTML = `
+  <section class="phase">
+    <div class="phase-head"><h2>Round ${n + 1} of 5</h2><span class="note">Your picks so far</span></div>
+    ${slotsHtml(S.picks)}
+    <div class="spinner">
+      <div class="reel" id="reel"><div><div class="g">${sp ? sp.gen : '?'}</div><div class="r">${sp ? REGION[GENS.indexOf(sp.gen)] : 'Gen'}</div></div></div>
+      <div style="display:grid;gap:8px">
+        <div style="font-family:var(--cond);font-weight:700;font-size:18px">${sp ? `Generation ${sp.gen}: ${REGION[GENS.indexOf(sp.gen)]} region. Take one Pokémon.` : 'Spin to draw a generation.'}</div>
+        <div class="row">
+          ${sp ? `<button class="btn ghost small" id="reroll" type="button" ${S.rerolls ? '' : 'disabled'}>${S.rerolls ? `Reroll (${S.rerolls} left)` : 'No rerolls left'}</button>`
+               : `<button class="btn" id="spin" type="button">Spin</button>`}
+        </div>
+      </div>
+    </div>
+    ${sp ? `<div class="roster">${S.roster.map((m, i) => `
+      <button class="pcard ${m.leg ? 'leg' : ''}" data-i="${i}" type="button">
+        <div class="top2">${img(m)}<div class="ovr">${m.best}<small>OVR</small></div></div>
+        <div class="nm">${m.name}</div>
+        ${typeTags(m)}
+        <div class="pos">${topPos(m).map(p => `${p} <b>${m.r[p]}</b>`).join(' · ')} · ${heightTxt(m)}</div>
+        ${abilityLine(m)}
+      </button>`).join('')}</div>` : ''}
+  </section>`;
+  const lock = () => app.querySelectorAll('button').forEach(b => b.disabled = true);
+  /* prev = the roster being rerolled away (null for a fresh spin); restored if the server call fails */
+  const doSpin = async prev => {
+    lock();
+    const reel = app.querySelector('#reel'); reel.classList.add('spinning');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let t = 0; const g = reel.querySelector('.g');
+    const iv = setInterval(() => { g.textContent = GENS[t++ % 9]; }, 70);
+    const minSpin = new Promise(res => setTimeout(res, reduce ? 0 : 900));
+    let next;
+    try {
+      if (S.ranked) {
+        const d = await api(`/api/runs/${S.ranked.runId}/spin`, prev ? { reroll: prev.spin.id } : {});
+        next = { spin: { gen: GENS[d.gen - 1], id: d.spinId }, roster: d.offered.map(id => BY_ID[id]), rerolls: d.rerollsLeft };
+      } else {
+        const gi = Math.floor(rng() * 9);
+        next = { spin: { gen: GENS[gi] }, roster: sample(MONS.filter(m => m.gen === gi + 1), PICKS_PER_SPIN, new Set(S.picks.map(m => m.id))), rerolls: S.rerolls - (prev ? 1 : 0) };
+      }
+    } catch (e) {
+      clearInterval(iv);
+      if (prev) Object.assign(S, prev);
+      draft(); say(e.message); return;
+    }
+    await minSpin; clearInterval(iv);
+    Object.assign(S, next);
+    draft(); chips();
+  };
+  const s = app.querySelector('#spin'); if (s) s.onclick = () => doSpin(null);
+  const r = app.querySelector('#reroll'); if (r) r.onclick = () => { const prev = { spin: S.spin, roster: S.roster }; S.spin = null; S.roster = []; draft(); doSpin(prev); };
+  app.querySelectorAll('.pcard').forEach(b => b.onclick = async () => {
+    const m = S.roster[+b.dataset.i];
+    if (S.ranked) {
+      lock();
+      try { await api(`/api/runs/${S.ranked.runId}/pick`, { pokemonId: m.id }); }
+      catch (e) { draft(); say(e.message); return; }
+    }
+    S.picks.push(m); S.spin = null; S.roster = [];
+    if (S.picks.length === 5) { S.phase = 'roles'; S.lineup = bestAssign(S.picks); }
+    render();
+  });
+}
+
+/* ---------- roles ---------- */
+function roles() {
+  const L = S.lineup, ch = chemistry(L), ov = teamOvr(L), ab = abilities(L);
+  const optimal = teamOvr(bestAssign(L));
+  app.innerHTML = `
+  <section class="phase">
+    <div class="phase-head"><h2>Set your starting five</h2><span class="note">Tap a rating to move a Pokémon to that position</span></div>
+    <div class="matrix-wrap"><table class="matrix">
+      <thead><tr><th style="text-align:left">Player</th>${POS.map(p => `<th title="${POS_NAME[p]}">${p}</th>`).join('')}</tr></thead>
+      <tbody>${L.map((m, i) => `<tr><td class="who">${img(m)}<span>${m.name}<br><span class="note">${m.types.join(' / ')} · ${heightTxt(m)}${abilityOf(m) ? ` · ★ ${ABILITY[abilityOf(m)].name}` : ''}</span></span></td>
+        ${POS.map((p, j) => `<td><button class="cell ${i === j ? 'on' : ''}" data-m="${i}" data-p="${j}" type="button" aria-label="${m.name} at ${POS_NAME[p]}">${m.r[p]}</button></td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+    <div class="teambar">
+      <div><div class="k">Team OVR</div><div class="v">${ov}</div></div>
+      <div><div class="k">Chemistry</div><div class="v">${fmt(ch.total)}</div></div>
+      ${ab.bonus ? `<div><div class="k">Abilities</div><div class="v">${fmt(ab.bonus)}</div></div>` : ''}
+      <div><div class="k">Power</div><div class="v">${teamPower(L).toFixed(1)}</div></div>
+    </div>
+    <div class="chem"><ul>${ch.items.length ? ch.items.map(([v, t]) => `<li><span class="${v > 0 ? 'plus' : 'minus'}">${fmt(v)}</span> ${t}</li>`).join('') : '<li>No chemistry bonuses or penalties.</li>'}</ul>
+      ${ab.items.length ? `<ul>${ab.items.map(([m, t]) => `<li><span class="abil"><b>★ ${m.name} · ${ABILITY[abilityOf(m)].name}</b></span> ${t}</li>`).join('')}</ul>` : ''}
+      ${ov < optimal ? `<span class="note">Best possible arrangement is ${optimal} OVR.</span>` : ''}</div>
+    ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup. Its Power is your score on today\'s leaderboard.</p>' : ''}
+    <div class="row"><button class="btn ghost small" id="auto" type="button">Auto-assign</button><button class="btn" id="go" type="button">Start the playoffs</button></div>
+  </section>`;
+  app.querySelectorAll('.cell').forEach(b => b.onclick = () => {
+    const mi = +b.dataset.m, pj = +b.dataset.p;
+    [L[mi], L[pj]] = [L[pj], L[mi]]; roles();
+  });
+  app.querySelector('#auto').onclick = () => { S.lineup = bestAssign(L); roles(); };
+  app.querySelector('#go').onclick = async e => {
+    if (S.ranked) {
+      e.currentTarget.disabled = true;
+      try {
+        const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])) });
+        Object.assign(S.ranked, res);
+        store.set('daily', utcDay());
+        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id) });
+      } catch (err) { roles(); say(err.message); return; }
+    }
+    S.phase = 'bracket'; S.round = 0; S.opp = makeOpp(0); render();
+  };
+}
+
+/* ---------- opponents ---------- */
+const NICK = ['Volts', 'Tide', 'Embers', 'Thorns', 'Spectres', 'Rockslides', 'Blizzards', 'Comets', 'Dragons', 'Knights', 'Cyclones', 'Monarchs'];
+function makeOpp(round) {
+  const used = new Set(S.lineup.map(m => m.id));
+  const target = ROUNDS[round].target + gauss() * 1.2;
+  let best = null;
+  for (let k = 0; k < 40; k++) {
+    const t = bestAssign(sample(MONS, 5, used));
+    const pw = teamPower(t);
+    if (!best || Math.abs(pw - target) < Math.abs(best.pw - target)) best = { lineup: t, pw };
+  }
+  const g = {}; best.lineup.forEach(m => g[m.gen] = (g[m.gen] || 0) + 1);
+  const home = REGION[+Object.entries(g).sort((a, b) => b[1] - a[1])[0][0] - 1];
+  return { name: `${home} ${pick(NICK)}`, lineup: best.lineup, games: [] };
+}
+
+/* ---------- simulation ---------- */
+const hasFortress = T => T.some(m => abilityOf(m) === 'fortress');
+/* a team with Fortress takes no type disadvantage, in either direction of the matchup */
+const fortEdge = (e, L, other) => (hasFortress(L) && e < 0) || (hasFortress(other) && e > 0) ? 0 : e;
+function power(L, other) {
+  const e = L.reduce((a, m, i) => a + fortEdge(edge(m, other[i]), L, other), 0);
+  return { power: teamPower(L), edge: Math.round(e * 0.8 * 10) / 10 };
+}
+function playGame(mine, theirs) {
+  const a = power(mine, theirs), b = power(theirs, mine);
+  const d = (a.power + a.edge) - (b.power + b.edge);
+  const pWin = 1 / (1 + Math.exp(-d / 3.2));
+  const win = rng() < pWin;
+  const pace = 100 + gauss() * 5;
+  let margin = Math.max(1, Math.round(Math.abs(d * 1.1 + gauss() * 8)));
+  if (margin > 35) margin = 30 + Math.round(rng() * 5);
+  const total = Math.round(pace * 2.1);
+  let hi = Math.round((total + margin) / 2), lo = hi - margin;
+  const us = win ? hi : lo, them = win ? lo : hi;
+  return { win, us, them, box: boxScore(mine, us), oppBox: boxScore(theirs, them) };
+}
+function boxScore(L, pts) {
+  const usage = L.map((m, i) => Math.max(.05, (m.atk + m.spa + m.spe * .6) / 300 * (1 + (i < 2 ? .1 : 0)) * (0.75 + rng() * .5)));
+  const s = usage.reduce((a, b) => a + b, 0);
+  const p = usage.map(u => Math.round(u / s * pts));
+  p[p.indexOf(Math.max(...p))] += pts - p.reduce((a, b) => a + b, 0);
+  return L.map((m, i) => ({
+    id: m.id, pts: p[i],
+    reb: Math.max(0, Math.round((sizeScore(m) / 12 + m.hp / 30) * (i >= 3 ? 1.4 : .7) * (0.7 + rng() * .6))),
+    ast: Math.max(0, Math.round((m.spe + m.spa) / 40 * (i === 0 ? 1.6 : i === 1 ? 1 : .55) * (0.7 + rng() * .6))),
+  }));
+}
+
+/* ---------- bracket ---------- */
+function ladderHtml() {
+  return `<div class="ladder">${ROUNDS.map((r, i) => {
+    const res = S.results[i];
+    const cls = res ? (res.won ? 'won' : 'lost') : i === S.round && S.phase === 'bracket' ? 'cur' : '';
+    return `<div class="rung ${cls}"><div class="t">${r.key} · Bo${r.bo}</div><div class="s">${res ? `${res.won ? 'W' : 'L'} ${res.w}-${res.l}` : i === S.round && S.phase === 'bracket' ? 'Up next' : '—'}</div></div>`;
+  }).join('')}</div>`;
+}
+function sideHtml(name, L, meta) {
+  return `<div class="side"><h3>${name}</h3><div class="meta">${meta}</div>
+    <div class="five">${L.map((m, i) => `<div>${img(m)}<span>${POS[i]} ${m.r[POS[i]]}</span></div>`).join('')}</div></div>`;
+}
+function bracket() {
+  const R = ROUNDS[S.round], O = S.opp, me = S.lineup;
+  const pa = power(me, O.lineup), pb = power(O.lineup, me);
+  const need = Math.ceil(R.bo / 2);
+  const w = O.games.filter(g => g.win).length, l = O.games.length - w;
+  const over = w === need || l === need;
+  app.innerHTML = `
+  <section class="phase">
+    ${ladderHtml()}
+    <div class="phase-head"><h2>${R.key}</h2><span class="note">Best of ${R.bo} · first to ${need}</span></div>
+    <div class="vs">
+      ${sideHtml('Your team', me, `Power ${pa.power} · Types ${fmt(pa.edge)}`)}
+      <div class="vsmark">vs</div>
+      ${sideHtml(O.name, O.lineup, `Power ${pb.power} · Types ${fmt(pb.edge)}`)}
+    </div>
+    <div class="mu">${me.map((m, i) => { const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup); const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even'; return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e ${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span></div>`; }).join('')}</div>
+    <div class="games" id="games">${O.games.map((g, i) => gameHtml(g, i)).join('')}</div>
+    <div class="row">
+      ${over ? `<button class="btn" id="next" type="button">${w === need ? (S.round === 3 ? 'Lift the trophy' : 'Next round') : 'See results'}</button>`
+             : `<button class="btn" id="play1" type="button">${O.games.length ? `Play game ${O.games.length + 1}` : 'Tip off'}</button>
+                <button class="btn ghost small" id="simall" type="button">Sim the series</button>`}
+      <span class="note">Series ${w}-${l}</span>
+    </div>
+  </section>`;
+  const step = () => {
+    const g = playGame(me, O.lineup); O.games.push(g);
+    g.box.forEach(b => { const t = S.stats[b.id] ||= { pts: 0, reb: 0, ast: 0, gp: 0 }; t.pts += b.pts; t.reb += b.reb; t.ast += b.ast; t.gp++; });
+  };
+  const btn1 = app.querySelector('#play1'); if (btn1) btn1.onclick = () => { step(); bracket(); };
+  const btnA = app.querySelector('#simall'); if (btnA) btnA.onclick = () => {
+    while (O.games.filter(g => g.win).length < need && O.games.filter(g => !g.win).length < need) step();
+    bracket();
+  };
+  const nx = app.querySelector('#next'); if (nx) nx.onclick = () => {
+    S.results[S.round] = { won: w === need, w, l, opp: O.name };
+    if (w === need && S.round < 3) { S.round++; S.opp = makeOpp(S.round); bracket(); window.scrollTo({ top: 0 }); }
+    else finish(w === need);
+  };
+}
+function gameHtml(g, i) {
+  const top = g.box.slice().sort((a, b) => b.pts - a.pts)[0];
+  return `<div class="game ${g.win ? 'w' : 'l'}"><span class="gn">Game ${i + 1}</span>
+    <span class="gl">${g.win ? 'Win' : 'Loss'} · ${BY_ID[top.id].name} ${top.pts} pts, ${top.reb} reb, ${top.ast} ast</span>
+    <span class="sc">${g.us}–${g.them}</span></div>`;
+}
+
+/* ---------- done ---------- */
+function finish(champ) {
+  S.phase = 'done'; S.champ = champ;
+  const reached = champ ? 4 : S.results.length - 1;
+  const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
+  st.played++; if (champ) { st.titles++; st.streak++; } else st.streak = 0;
+  st.best = Math.max(st.best, reached);
+  store.set('stats', st);
+  render();
+}
+function done() {
+  const champ = S.champ;
+  const label = champ ? 'Champions' : ROUNDS[S.results.length - 1].key;
+  const rows = S.lineup.map((m, i) => ({ m, pos: POS[i], ...(S.stats[m.id] || { pts: 0, reb: 0, ast: 0, gp: 1 }) }));
+  const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
+  const avg = (v, gp) => (v / gp).toFixed(1);
+  const share = `Poké Hoops ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${S.ranked.rating}` : ''}\n` +
+    S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
+    S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
+    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
+  app.innerHTML = `
+  <section class="phase">
+    <div class="banner"><span class="k">${champ ? 'Your team won it all' : 'Your team made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
+      <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg</span>
+      ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · Power ${S.ranked.rating}</span>` : ''}</div>
+    ${ladderHtml()}
+    <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
+    <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${img(r.m)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
+    <pre class="share" id="share">${share}</pre>
+    <div class="row"><button class="btn ghost small" id="copy" type="button">Copy result</button><button class="btn" id="again" type="button">Play again</button>${S.ranked ? '<button class="btn ghost small" id="toboard" type="button">Leaderboard</button>' : ''}<span class="note" id="copied" aria-live="polite"></span></div>
+  </section>`;
+  app.querySelector('#again').onclick = () => newGame(false);
+  const tb = app.querySelector('#toboard'); if (tb) tb.onclick = () => { S = { phase: 'board' }; render(); };
+  app.querySelector('#copy').onclick = () => {
+    const done = t => app.querySelector('#copied').textContent = t;
+    navigator.clipboard.writeText(share).then(() => done('Copied'), () => {
+      const r = document.createRange(); r.selectNodeContents(app.querySelector('#share'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Selected. Press Ctrl/Cmd+C to copy.');
+    });
+  };
+}
+
+/* ---------- leaderboard ---------- */
+async function board() {
+  const day = utcDay();
+  app.innerHTML = `
+  <section class="phase">
+    <div class="phase-head"><h2>Daily leaderboard</h2><span class="note">${day} · resets at midnight UTC</span></div>
+    <div id="lbody"><p class="note">Loading today's ranked runs…</p></div>
+    <div class="row"><button class="btn" id="back" type="button">Back</button></div>
+  </section>`;
+  app.querySelector('#back').onclick = () => { S = null; render(); };
+  const body = app.querySelector('#lbody');
+  let d;
+  try { d = await api(`/api/leaderboard?day=${day}`); }
+  catch (e) { body.innerHTML = `<p class="note">${e.message} Try again in a minute.</p>`; return; }
+  const mine = store.get('lastDaily', null);
+  const isMine = e => mine && mine.day === day && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
+  const missing = mine && mine.day === day && !d.entries.some(isMine);
+  body.innerHTML = d.entries.length ? `
+    <p class="note" style="margin-top:0">Top ${d.entries.length} of today's ranked runs, scored by team Power. Tied teams share a rank. Updates every 30 seconds.</p>
+    <div style="overflow-x:auto"><table class="board">
+      <thead><tr><th>Rank</th><th>Starting five (PG to C)</th><th style="text-align:right">Power</th></tr></thead>
+      <tbody>${d.entries.map(e => `<tr class="${isMine(e) ? 'me' : ''}"><td class="rk">${e.rank}</td>
+        <td><div class="team">${POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]).map(m => img(m)).join('')}</div></td>
+        <td class="pw">${e.rating}</td></tr>`).join('')}</tbody></table></div>
+    ${missing ? `<p class="note">Your run (Power ${mine.rating}) will show up within 30 seconds.</p>` : ''}`
+    : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
+}
+
+document.getElementById('home-btn').onclick = () => { S = null; render(); };
+render();
+</script>

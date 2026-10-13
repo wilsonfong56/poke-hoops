@@ -1,0 +1,101 @@
+const { JSDOM } = require('jsdom');
+const fs = require('fs');
+const base = fs.readFileSync(require('path').join(__dirname, '../dist/poke-hoops.html'), 'utf8');
+let failed = 0; const check = (ok, l) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${l}`); if (!ok) failed++; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function page(playerId, api) {
+  const html = api ? base.replace('"http://localhost:8787"', JSON.stringify(api)) : base;
+  const errors = [];
+  const dom = new JSDOM(html, { url: 'http://localhost:8000/', runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+    w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true }); w.fetch = fetch;
+    w.localStorage.setItem('ph:player', JSON.stringify(playerId));
+    w.addEventListener('error', e => errors.push(e.message));
+  } });
+  const w = dom.window, $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelectorAll(s)];
+  const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  const until = async (fn, label) => { for (let i = 0; i < 200; i++) { const v = fn(); if (v) return v; await sleep(25); } throw new Error('timed out waiting for ' + label); };
+  const msg = () => $('#msg').hidden ? '' : $('#msg').textContent;
+  return { w, $, $$, click, until, msg, errors };
+}
+async function draftRounds(p, n, { reroll } = {}) {
+  for (let i = 0; i < n; i++) {
+    const before = p.$$('.slot.filled').length;
+    p.click(await p.until(() => p.$('#spin'), 'spin button'));
+    await p.until(() => p.$$('.pcard').length, 'roster');
+    if (reroll && i === 0) {
+      const first = p.$$('.pcard .nm').map(e => e.textContent).join();
+      p.click(p.$('#reroll'));
+      await p.until(() => p.$$('.pcard').length && p.$$('.pcard .nm').map(e => e.textContent).join() !== first, 'rerolled roster');
+      check(p.$('#chips').textContent.includes('Rerolls 2'), 'reroll spent: chip shows 2 left');
+    }
+    p.click(p.$$('.pcard')[0]);
+    await p.until(() => p.$$('.slot.filled').length === before + 1 || p.$('.matrix'), 'pick to land');
+  }
+}
+(async () => {
+  // 1. full ranked run
+  const me = crypto.randomUUID();
+  let p = page(me);
+  p.click(p.$('#daily'));
+  await p.until(() => p.$('#spin'), 'draft screen');
+  check(p.$('#chips').textContent.includes('Ranked daily'), 'daily starts as a ranked run');
+  await draftRounds(p, 5, { reroll: true });
+  await p.until(() => p.$('.matrix'), 'roles screen');
+  const shownPower = p.$$('.teambar .v')[2].textContent;
+  p.click(p.$('#go'));
+  await p.until(() => p.$('.ladder'), 'playoffs');
+  for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
+  const banner = p.$('.banner').textContent;
+  check(/Daily rank #\d+ · Power [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
+  check(banner.includes(`Power ${shownPower}`), `server score matches the Power shown while setting positions (${shownPower})`);
+  check(p.$('#share').textContent.includes('Ranked daily'), 'share text includes the ranked result');
+  p.click(p.$('#toboard'));
+  await p.until(() => p.$('.board') || p.$('#lbody .note:not(:first-child)') || !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
+  check(!!p.$('.board'), `leaderboard lists today's runs (${p.$$('.board tbody tr').length} rows)`);
+  check(!!p.$('tr.me') || p.$('#lbody').textContent.includes('will show up within 30 seconds'), 'your own run is highlighted, or flagged as arriving within 30s (edge cache)');
+  check(!p.errors.length, 'no script errors on the ranked path');
+
+  // 2. second ranked attempt the same day
+  p = page(me);
+  // a fresh browser (no local flag) gets the answer from the server
+  p.w.localStorage.removeItem('ph:daily'); p.click(p.$('#home-btn'));
+  p.click(p.$('#daily'));
+  await p.until(() => p.msg(), 'message');
+  check(p.msg().includes('already played'), `server refuses a second run: "${p.msg()}"`);
+  check(p.$('#chips').textContent.includes('Leaderboard'), 'and sends you to the leaderboard');
+
+  // 3. reload mid-draft resumes the same run
+  const other = crypto.randomUUID();
+  p = page(other);
+  p.click(p.$('#daily'));
+  await draftRounds(p, 2);
+  const picked = p.$$('.slot.filled .nm').map(e => e.textContent);
+  p.click(p.$('#spin')); await p.until(() => p.$$('.pcard').length, 'round 3 roster');
+  const r3 = p.$$('.pcard .nm').map(e => e.textContent).join();
+  p = page(other); // "reload"
+  p.click(p.$('#daily'));
+  await p.until(() => p.msg(), 'resume message');
+  check(p.msg().includes('where you left off'), 'reloading resumes the ranked run');
+  check(JSON.stringify(p.$$('.slot.filled .nm').map(e => e.textContent)) === JSON.stringify(picked), `picks survive the reload (${picked.join(', ')})`);
+  p.click(p.$('#spin')); await p.until(() => p.$$('.pcard').length, 'round 3 roster again');
+  check(p.$$('.pcard .nm').map(e => e.textContent).join() === r3, 'round 3 shows the same roster, so reloading is not a free reroll');
+
+  // 4. server down -> unranked, still playable
+  p = page(crypto.randomUUID(), 'http://localhost:9');
+  p.click(p.$('#daily'));
+  await p.until(() => p.msg(), 'fallback message');
+  check(p.msg().includes('No ranked run was started') && !!p.$('#play'), `server down: no game starts, you stay home: "${p.msg()}"`);
+  p.click(p.$('#daily'));
+  await sleep(100);
+  check(!p.$('#spin'), 'clicking Ranked daily again still does not start an unranked "daily"');
+  p.click(p.$('#home-btn')); p.click(p.$('#lb'));
+  await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'board error');
+  check(p.$('#lbody').textContent.includes('Could not reach'), 'leaderboard says the server is unreachable instead of hanging');
+
+  // 5. free play never touches the server
+  p = page(crypto.randomUUID(), 'http://localhost:9');
+  p.click(p.$('#play')); await draftRounds(p, 5);
+  check(!!p.$('.matrix') && !p.msg(), 'free play works with no server and shows no warning');
+  console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
