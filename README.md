@@ -2,6 +2,8 @@
 
 Draft five Pokémon into a basketball starting five, set their positions, and try to win four playoff series against random teams. A ranked daily mode puts your team on a global leaderboard.
 
+**Play it:** https://poke-hoops.wilsonfong56.workers.dev
+
 Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial fan game: Pokémon names and sprites belong to Nintendo, Game Freak and The Pokémon Company. Stats come from [PokéAPI](https://pokeapi.co/).
 
 ## How it plays

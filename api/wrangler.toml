@@ -4,14 +4,14 @@ compatibility_date = "2025-09-01"
 
 # Production values. `wrangler dev` overrides these from .dev.vars (see .dev.vars.example).
 [vars]
-ALLOWED_ORIGIN = "https://poke-hoops.pages.dev"   # the deployed site; comma-separate to allow more than one
+ALLOWED_ORIGIN = "https://poke-hoops.wilsonfong56.workers.dev"   # the deployed site; comma-separate to allow more than one
 DAILY_RUNS_PER_IP = "20"                           # ranked runs one network (a home, a dorm) can start per day
 # IP_SALT is a secret: `npx wrangler secret put IP_SALT`
 
 [[d1_databases]]
 binding = "DB"
 database_name = "poke-hoops"
-database_id = "00000000-0000-0000-0000-000000000000"   # replace with the id from `npx wrangler d1 create poke-hoops`
+database_id = "2d079b8c-9fd4-46b8-9a8a-53df3bf60c73"
 migrations_dir = "migrations"
 
 # Per-IP rate limits (period must be 10 or 60 seconds). A full ranked run is about 13 POSTs.

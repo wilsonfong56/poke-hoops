@@ -39,7 +39,7 @@ The published claude.ai artifact can't call any outside server, so there the dai
 - `api/src/rules.ts`: the scoring rules, ported from `src/game.html`. `test/game_fixture.json` was exported from the game's own code, so `npm test` catches drift. If you change formulas in the game, regenerate the fixture.
 - `api/migrations/0001_init.sql`: schema. Database constraints enforce one run per player per day, one pick per round and one live roster per round.
 **Abuse limits (2026-10-13):** `WRITE_LIMIT` 120 POSTs/min per IP, `START_LIMIT` 10 run starts/min per IP (Workers rate-limit bindings, enforced per Cloudflare location), and `DAILY_RUNS_PER_IP` (20) ranked runs per network per day, counted via `runs.ip_hash` = SHA-256(IP_SALT | day | IP). Request bodies over 2 KB get 413. Verified against a local instance: the 4th run from one IP with the cap at 3 got 429 while another IP got 200; 130 POSTs in a few seconds gave 120 then 10x 429.
-**Deploy:** see `DEPLOY.md`. The site is built to `dist/index.html` plus `dist/_headers` (CSP with the inline script's SHA-256, connect-src limited to `POKE_API`).
+**Deploy:** see `DEPLOY.md`. Live since 2026-10-13: https://poke-hoops.wilsonfong56.workers.dev (site, `site/wrangler.toml`, static assets) and https://poke-hoops-api.wilsonfong56.workers.dev (API). The site is built to `dist/index.html` plus `dist/_headers` (CSP with the inline script's SHA-256, connect-src limited to `POKE_API`).
 
 ## Design decisions (Wilson, 2026-10-09)
 - **Leaderboard:** daily ranking by team rating. **Ties are fine**, so no tiebreak rule.

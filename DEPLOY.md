@@ -1,6 +1,8 @@
 # Deploying Poké Hoops to Cloudflare
 
-Two pieces go up: the **API** (a Worker with a D1 database) and the **site** (a static page on Cloudflare Pages). Everything here fits in Cloudflare's free plan. Run the commands from the `api/` folder unless a step says otherwise.
+Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 database) and the **site** (`site/`, the built page served as static files).
+
+**Live (deployed 2026-10-13):** site https://poke-hoops.wilsonfong56.workers.dev, API https://poke-hoops-api.wilsonfong56.workers.dev. Steps 1-4 below are already done for this account. Everything here fits in Cloudflare's free plan. Run the commands from the `api/` folder unless a step says otherwise.
 
 ## One-time setup
 
@@ -34,20 +36,20 @@ Two pieces go up: the **API** (a Worker with a D1 database) and the **site** (a 
    cd .. && POKE_API=https://poke-hoops-api.<you>.workers.dev python3 build.py
    ```
 
-7. **Create and deploy the site:**
+7. **Deploy the site** (from `site/`, which serves `dist/` including the `_headers` security policy):
    ```bash
-   cd api && npx wrangler pages project create poke-hoops --production-branch main
-   npx wrangler pages deploy ../dist --project-name poke-hoops
+   cd site && ../api/node_modules/.bin/wrangler deploy
    ```
+   Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder (run from `api/` it published a second copy of the API).
 
-8. **Check the site's address.** If it is not exactly `https://poke-hoops.pages.dev` (Cloudflare adds a suffix when a name is taken), put the real address in `ALLOWED_ORIGIN` in `api/wrangler.toml` and run `npx wrangler deploy` again. Otherwise browsers will refuse the API's responses.
+8. **Allow the site in the API.** Put the site's address from step 7 in `ALLOWED_ORIGIN` in `api/wrangler.toml` and run `npx wrangler deploy` from `api/` again. Otherwise browsers will refuse the API's responses.
 
 ## Check it worked
-- `curl -sI https://poke-hoops.pages.dev | grep -i content-security` shows the security policy.
+- `curl -sI https://poke-hoops.wilsonfong56.workers.dev | grep -i content-security` shows the security policy.
 - Open the site, play **Ranked daily**, and confirm the top-right chip says "Ranked daily" and your run appears on the leaderboard.
 
 ## Updating later
-- Game change: `POKE_API=<api url> python3 build.py`, then `npx wrangler pages deploy ../dist --project-name poke-hoops` from `api/`.
+- Game change: `POKE_API=https://poke-hoops-api.wilsonfong56.workers.dev python3 build.py`, then `../api/node_modules/.bin/wrangler deploy` from `site/`.
 - API change: `npx wrangler deploy` from `api/`.
 - New migration file: `npm run db:remote` before deploying the API.
 - Scoring rule change: see "Changing any scoring rule" in `docs/poke-hoops.md`. The game and the API must change together.
