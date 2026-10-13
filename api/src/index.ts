@@ -9,9 +9,6 @@ export interface Env {
   ALLOWED_ORIGIN: string;       // comma-separated sites allowed to call the API from a browser
   IP_SALT: string;              // secret: `wrangler secret put IP_SALT` (dev value lives in .dev.vars)
   DAILY_RUNS_PER_IP: string;    // ranked runs one network can start per day
-  TURNSTILE_SECRET: string;     // secret: Turnstile widget secret (dev: Cloudflare's always-pass test secret in .dev.vars)
-  TURNSTILE_HOSTNAMES: string;  // comma-separated hostnames a token may be issued on (prod: pokehoops.net only)
-  TURNSTILE_ALLOW_TEST_KEYS?: string; // "true" in .dev.vars only: accept results Cloudflare marks as test-key results
   WRITE_LIMIT: RateLimit;       // every POST, per IP per minute
   START_LIMIT: RateLimit;       // run starts, per IP per minute
 }
@@ -58,7 +55,7 @@ function teamNameFrom(v: unknown): string | null {
   if (profanity.hasMatch(name)) throw new HttpError(400, 'Please pick a different team name.');
   return name;
 }
-const MAX_BODY_BYTES = 4096; // the largest real request is a run start with a Turnstile token (up to 2048 chars)
+const MAX_BODY_BYTES = 2048; // the largest real request (a submit with a team name) is about 250 bytes
 
 // Cloudflare sets CF-Connecting-IP itself, so a client can't fake it in production.
 const clientIp = (req: Request) => req.headers.get('CF-Connecting-IP') ?? 'unknown';
@@ -91,36 +88,11 @@ async function rerollsLeft(env: Env, runId: string): Promise<number> {
 const spinView = (s: Spin, rerollsLeft: number) =>
   ({ spinId: s.id, round: s.round, gen: s.gen, offered: JSON.parse(s.offered) as number[], rerollsLeft });
 
-/* Turnstile bot check: the browser sends a single-use token; Cloudflare's siteverify must confirm it, for this
-   action, issued on one of our hostnames. Any failure, including siteverify being unreachable, refuses (fails closed). */
-const TURNSTILE_ACTION = 'ranked_start';
-async function verifyTurnstile(env: Env, req: Request, token: unknown): Promise<void> {
-  const refuse = () => new HttpError(403, 'The bot check failed. Reload the page and try Ranked daily again.');
-  const hostnames = new Set((env.TURNSTILE_HOSTNAMES ?? '').split(',').map(h => h.trim()).filter(Boolean));
-  if (typeof token !== 'string' || token.length === 0 || token.length > 2048 || hostnames.size === 0 || !env.TURNSTILE_SECRET) throw refuse();
-  let result: { success?: boolean; action?: string; hostname?: string; metadata?: { result_with_testing_key?: boolean } };
-  try {
-    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      signal: AbortSignal.timeout(10_000),
-      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: clientIp(req) }),
-    });
-    if (!r.ok) throw new Error(`siteverify ${r.status}`);
-    result = await r.json();
-  } catch {
-    throw refuse();
-  }
-  // Cloudflare's test secrets return no action; only honoured when .dev.vars opts in. A real secret never returns these.
-  const testKey = env.TURNSTILE_ALLOW_TEST_KEYS === 'true' && result.metadata?.result_with_testing_key === true;
-  if (result.success !== true || (!testKey && result.action !== TURNSTILE_ACTION) || !hostnames.has(result.hostname ?? '')) throw refuse();
-}
-
-/* POST /api/runs  {playerId, 'cf-turnstile-response'} -> start today's run, or resume one still in progress */
+/* POST /api/runs  {playerId} -> start today's run, or resume one still in progress.
+   No bot check (removed 2026-10-13 to keep starts instant): abuse is bounded by the per-IP rate limits and the
+   per-network daily cap below, and the server computes every score, so a script still can't fake one. */
 async function startRun(env: Env, req: Request) {
-  const b = await body(req);
-  const playerId = playerIdFrom(b);
-  await verifyTurnstile(env, req, b['cf-turnstile-response']);
+  const playerId = playerIdFrom(await body(req));
   const day = today();
   const resume = async () => {
     const run = await env.DB.prepare('SELECT * FROM runs WHERE player_id = ? AND day = ?').bind(playerId, day).first<Run>();

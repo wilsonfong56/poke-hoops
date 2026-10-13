@@ -42,11 +42,8 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
    ```
    Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder.
 
-## Turnstile (bot check on ranked run starts)
-- Widget "Poké Hoops ranked daily", sitekey `0x4AAAAAAFV2TETIP1OcM0sE` (public, baked in by `build.py --prod`), managed mode, domains pokehoops.net, localhost, 127.0.0.1. Created 2026-10-13.
-- Its secret is the Worker secret `TURNSTILE_SECRET` on poke-hoops-api. Never put it in a file. To rotate or re-store it, follow `.claude/skills/turnstile-spin/SKILL.md` (existing-widget flow), which pipes it straight from `wrangler turnstile widget get` into `wrangler secret put`.
-- Use a Wrangler installed outside the project for any command that touches the secret (`npm i -g wrangler@<version>`), not `npx` or `api/node_modules`.
-- `TURNSTILE_HOSTNAMES` in `api/wrangler.toml` is `pokehoops.net` only. Local dev uses Cloudflare's public always-pass test keys (`.dev.vars.example`).
+## Bot check (removed 2026-10-13)
+Ranked starts used to require a Cloudflare Turnstile token. It was removed because its checkbox sometimes appeared on page load, and starting a run should never wait. Abuse is bounded by the per-IP rate limits, the 20 ranked runs per network per day, and server-side scoring. The widget (sitekey `0x4AAAAAAFV2TETIP1OcM0sE`) and the `TURNSTILE_SECRET` Worker secret are unused. To bring it back, see commit history and `.claude/skills/turnstile-spin/SKILL.md`.
 
 ## 24/7 monitoring and incident fixer
 - `.github/workflows/monitor.yml` runs `tests/security_check.sh --live` against https://pokehoops.net every 30 minutes (:07 and :37 UTC; GitHub can start scheduled runs a few minutes late). A failure must repeat 60 seconds later to count. Then it opens one GitHub issue labelled `site-down` (GitHub emails you) and wakes the fixer; when checks pass again it closes the issue. It re-enables itself on every run so GitHub's 60-days-without-commits rule can't switch it off.
