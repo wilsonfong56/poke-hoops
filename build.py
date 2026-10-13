@@ -21,34 +21,41 @@ html = (html.replace('__ICON_SVG__', icon('favicon.svg', 'image/svg+xml'))
             .replace('__ICON_TOUCH__', icon('apple-touch-icon.png', 'image/png')))
 html = html.replace('/*__DATA__*/null', json.dumps(data, separators=(',', ':')))
 html = html.replace('/*__SPRITES__*/null', json.dumps(sprites, separators=(',', ':')))
-# Leaderboard API base URL: POKE_API=https://... python3 build.py (defaults to the local dev server)
-html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(os.environ.get('POKE_API', 'http://localhost:8787')))
+# Leaderboard API: `--prod` = same origin (pokehoops.net/api, through the site Worker); otherwise the local dev API.
+import sys
+PROD = '--prod' in sys.argv
+api_base = '' if PROD else os.environ.get('POKE_API', 'http://localhost:8787')
+html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(api_base))
 os.makedirs(f'{here}/dist', exist_ok=True)
 open(f'{here}/dist/index.html', 'w').write(html)
 
-# Security headers for Cloudflare Pages. The Content-Security-Policy allows only this page's own inline
-# script (pinned by its SHA-256 hash), Google Fonts, data: sprites, and calls to the leaderboard API.
+# Security headers, applied to every response by the site Worker (site/src/index.ts). The Content-Security-Policy
+# allows only this page's own inline script (pinned by its SHA-256 hash), Google Fonts, data: images, and the API.
 import hashlib, re
 from urllib.parse import urlsplit
 scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
 assert len(scripts) == 1, 'expected exactly one inline script'
 script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
-api = urlsplit(os.environ.get('POKE_API', 'http://localhost:8787'))
+connect = "'self'" if PROD else '{0.scheme}://{0.netloc}'.format(urlsplit(api_base))
 csp = '; '.join([
     "default-src 'none'",
     f"script-src 'sha256-{script_hash}'",
     "style-src 'unsafe-inline' https://fonts.googleapis.com",
     'font-src https://fonts.gstatic.com',
     'img-src data:',
-    f'connect-src {api.scheme}://{api.netloc}',
+    f'connect-src {connect}',
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
 ])
-open(f'{here}/dist/_headers', 'w').write(f'''/*
-  Content-Security-Policy: {csp}
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
-''')
-print(f'{len(html)/1e6:.2f} MB, {len(sprites)} sprites -> dist/index.html (+ _headers, API {api.scheme}://{api.netloc})')
+headers = {
+    'Content-Security-Policy': csp,
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+}
+json.dump(headers, open(f'{here}/site/src/headers.json', 'w'), indent=1)
+print(f'{len(html)/1e6:.2f} MB, {len(sprites)} sprites -> dist/index.html, API: {api_base or "same origin (/api)"}, headers -> site/src/headers.json')

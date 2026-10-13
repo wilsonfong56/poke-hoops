@@ -1,12 +1,22 @@
-# The game page: static files served by Cloudflare (no server code). Build first: `python3 build.py` from the root.
+# pokehoops.net: the game page plus the only public path to the API (see src/index.ts).
+# Build first from the project root: `python3 build.py --prod`.
 name = "poke-hoops"
+main = "src/index.ts"
 compatibility_date = "2025-09-01"
-workers_dev = true   # keep the old poke-hoops.wilsonfong56.workers.dev link working
-# Custom domains (Cloudflare creates the DNS records and certificates).
+workers_dev = false    # no *.workers.dev address
+preview_urls = false   # no per-version preview addresses
+# Custom domains (Cloudflare creates the DNS records and certificates). www redirects to the apex in code.
 routes = [
   { pattern = "pokehoops.net", custom_domain = true },
   { pattern = "www.pokehoops.net", custom_domain = true },
 ]
 
 [assets]
-directory = "../dist"   # index.html + _headers (security policy)
+directory = "../dist"
+binding = "ASSETS"
+run_worker_first = true   # every request goes through src/index.ts (redirects + security headers)
+
+# Internal-only connection to the API Worker, which has no public address.
+[[services]]
+binding = "API"
+service = "poke-hoops-api"

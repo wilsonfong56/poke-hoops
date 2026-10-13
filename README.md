@@ -17,6 +17,7 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 | `src/game.html` | The whole game: ratings, chemistry, abilities, simulation, UI | Vanilla JS, one self-contained page |
 | `build.py`, `build_data.py` | Turn PokéAPI CSVs and sprites into one ~1.8 MB HTML file | Python, Pillow |
 | `api/` | Ranked daily runs and the leaderboard | TypeScript, Cloudflare Workers, D1 (SQLite) |
+| `site/` | Front door for pokehoops.net: serves the page, adds security headers, redirects http and www, and forwards `/api/*` to the API | TypeScript, Cloudflare Workers static assets + a service binding |
 
 **The server never trusts the browser.** In ranked mode the server deals every spin and records what it offered, accepts a pick only if it was offered, and computes the score itself from the lineup. A score sent by the browser is ignored.
 
@@ -27,9 +28,11 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 **The game survives an API outage.** Free play runs entirely in the browser. If the API is down, ranked mode says so and doesn't start, and nothing else breaks. The leaderboard is cached at Cloudflare's edge for 30 seconds, so most reads never reach the database.
 
 ## Security
+- **The API has no public address.** It is reachable only from the site Worker over an internal service binding, at `pokehoops.net/api`. Writes are refused unless they come from the pokehoops.net page (Origin check).
+- **One canonical address over HTTPS:** `http://` and `www.` redirect to `https://pokehoops.net`, with HSTS.
 - **Abuse limits:** per-IP rate limits on every write, plus a daily cap on ranked runs per network, so a script can't farm the leaderboard with throwaway players. Raw IPs are never stored, only a salted hash that changes daily.
 - **Input handling:** every query is parameterized, request bodies are size-capped and type-checked, and text from the network is escaped before it reaches the page.
-- **Content Security Policy:** the site allows only its own script (pinned by its SHA-256 hash), Google Fonts, inline sprites, and calls to its own API. It cannot be framed.
+- **Content Security Policy:** the site allows only its own script (pinned by its SHA-256 hash), Google Fonts, inline sprites, and calls to its own origin. It cannot be framed, and cross-origin isolation headers are set.
 - **No secrets in the repo:** the IP salt is a Cloudflare secret; player IDs never appear on the leaderboard.
 - **Known limit:** players are anonymous, so a new browser profile is a new player (within the per-network cap). Sign-in would close that gap.
 
@@ -45,5 +48,6 @@ cd dist && python3 -m http.server 8000            # open http://localhost:8000/
 - `node api/scripts/smoke.mjs`: plays full ranked runs against the API and tries each cheat (unoffered picks, fake scores, double submits, racing rerolls).
 - `node tests/ui.cjs`: drives the real page headlessly through ranked play, the leaderboard, resume after reload, and an API outage.
 - `node tests/balance.cjs`: auto-plays hundreds of runs to check difficulty.
+- `bash tests/security_check.sh`: 37 checks against the live site (only one public address, headers, CSP hash, Origin enforcement, input handling, cache behaviour, no leaked ids, repo secrets, npm audit). Add `--flood` to also confirm the rate limit.
 
 Deploying: [DEPLOY.md](DEPLOY.md). More detail: [docs/poke-hoops.md](docs/poke-hoops.md).

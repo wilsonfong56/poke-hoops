@@ -189,8 +189,8 @@ async function submit(env: Env, req: Request, runId: string) {
   return { rating, rank: (ahead?.n ?? 0) + 1 };
 }
 
-/* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Browsers cache it for 30s; Cloudflare's edge
-   cache also holds it for 30s, but only once the Worker is on a custom domain (the Cache API is a no-op on workers.dev). */
+/* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Cacheable for 30s; the site Worker
+   (site/src/index.ts) holds it in Cloudflare's edge cache. */
 async function leaderboard(env: Env, url: URL) {
   const day = url.searchParams.get('day') ?? today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'day must look like 2026-10-09.');
@@ -201,7 +201,7 @@ async function leaderboard(env: Env, url: URL) {
   return { day, entries: results };
 }
 
-async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'POST' && !(await env.WRITE_LIMIT.limit({ key: clientIp(req) })).success) {
     throw new HttpError(429, 'Too many requests. Slow down and try again in a minute.');
@@ -213,20 +213,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     return json(await handler(env, req, m[1]));
   }
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
-    // Cache on the normalized URL, so junk query strings can't force a database read on every request.
-    const day = url.searchParams.get('day') ?? today();
-    const key = new Request(`${url.origin}/api/leaderboard?day=${encodeURIComponent(day)}`);
-    const cache = caches.default;
-    const hit = await cache.match(key);
-    if (hit) {
-      // Copies served from the cache come back with the zone's default browser TTL (4 hours); keep browsers at 30s.
-      const res = new Response(hit.body, hit);
-      res.headers.set('Cache-Control', 'public, max-age=30');
-      return res;
-    }
-    const res = json(await leaderboard(env, url), 200, { 'Cache-Control': 'public, max-age=30' });
-    ctx.waitUntil(cache.put(key, res.clone()));
-    return res;
+    return json(await leaderboard(env, url), 200, { 'Cache-Control': 'public, max-age=30' });
   }
   throw new HttpError(404, 'Not found.');
 }
@@ -239,7 +226,7 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
 }
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     // Echo the caller's origin back only if it is on the allow list (the header holds a single origin).
     const origin = req.headers.get('Origin') ?? '';
     const allowed = env.ALLOWED_ORIGIN.split(',').map(o => o.trim());
@@ -252,7 +239,10 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let res: Response;
     try {
-      res = await route(req, env, ctx);
+      // Writes must come from the game page itself. Browsers always send Origin on POST and pages can't fake it,
+      // so this blocks other websites and casual scripts (a script can forge it, but still can't cheat: see README).
+      if (req.method === 'POST' && !allowed.includes(origin)) throw new HttpError(403, 'Requests must come from pokehoops.net.');
+      res = await route(req, env);
     } catch (e) {
       if (e instanceof HttpError) res = json({ error: e.message }, e.status);
       else { console.error(e); res = json({ error: 'Something went wrong on our side. Try again.' }, 500); }

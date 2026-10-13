@@ -2,7 +2,7 @@
 
 Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 database) and the **site** (`site/`, the built page served as static files).
 
-**Live (deployed 2026-10-13):** site https://pokehoops.net (also www.pokehoops.net and the old https://poke-hoops.wilsonfong56.workers.dev), API https://api.pokehoops.net. The domains are `routes` with `custom_domain = true` in each `wrangler.toml`; Cloudflare creates their DNS records and certificates on deploy. Steps 1-4 below are already done for this account. Everything here fits in Cloudflare's free plan. Run the commands from the `api/` folder unless a step says otherwise.
+**Live:** https://pokehoops.net. The site Worker (`site/`) owns pokehoops.net and www (custom domains, created on deploy) and forwards `/api/*` to the API Worker over a service binding. The API Worker has no public address: `workers_dev = false`, `preview_urls = false`, no routes. Steps 1-4 below are already done for this account.
 
 ## One-time setup
 
@@ -31,30 +31,37 @@ Two pieces go up, both as Cloudflare Workers: the **API** (`api/`, with a D1 dat
    npx wrangler deploy
    ```
 
-6. **Build the site against that API** (from the project root). This also writes `dist/_headers`, whose security policy only allows calls to this API:
+6. **Build the site for production** (from the project root). The page calls `/api` on its own origin, and the security headers (CSP pinned to the script's hash, HSTS and the rest) go to `site/src/headers.json` for the site Worker to apply:
    ```bash
-   cd .. && POKE_API=https://poke-hoops-api.<you>.workers.dev python3 build.py
+   cd .. && python3 build.py --prod
    ```
 
-7. **Deploy the site** (from `site/`, which serves `dist/` including the `_headers` security policy):
+7. **Deploy the site** (after the API, since it binds to it by name):
    ```bash
    cd site && ../api/node_modules/.bin/wrangler deploy
    ```
-   Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder (run from `api/` it published a second copy of the API).
-
-8. **Allow the site in the API.** Put the site's address from step 7 in `ALLOWED_ORIGIN` in `api/wrangler.toml` and run `npx wrangler deploy` from `api/` again. Otherwise browsers will refuse the API's responses.
+   Don't use `wrangler pages project create`: in wrangler 4.149 it deploys whatever Worker config is in the current folder.
 
 ## Check it worked
-- `curl -sI https://pokehoops.net | grep -i content-security` shows the security policy.
+- `bash tests/security_check.sh` runs 37 checks against the live site and must end with `0 failed`.
 - Open the site, play **Ranked daily**, and confirm the top-right chip says "Ranked daily" and your run appears on the leaderboard.
 
 ## Updating later
-- Game change: `POKE_API=https://api.pokehoops.net python3 build.py`, then `../api/node_modules/.bin/wrangler deploy` from `site/`.
+- Game change: `python3 build.py --prod`, then `../api/node_modules/.bin/wrangler deploy` from `site/`, then `python3 build.py` to put your local copy back in dev mode.
 - API change: `npx wrangler deploy` from `api/`.
 - New migration file: `npm run db:remote` before deploying the API.
 - Scoring rule change: see "Changing any scoring rule" in `docs/poke-hoops.md`. The game and the API must change together.
 
 ## Custom domain notes
 - `routes` must sit at the top level of `wrangler.toml`, above any `[section]`. Placed after a section header, TOML files it under that section and wrangler silently deploys without the domain.
-- Adding `routes` turns off the Worker's `workers.dev` address unless `workers_dev = true` is set (the site keeps it so old links work; the API doesn't need it).
-- The custom domain turns on the leaderboard's 30-second edge cache. Copies served from that cache come back with the zone's default browser TTL (4 hours), so the API resets `Cache-Control` to 30s on cache hits.
+- Removing a custom domain from `wrangler.toml` does NOT delete it. Delete it through the API: list with `GET /accounts/<id>/workers/domains` and remove with `DELETE /accounts/<id>/workers/domains/<domain id>`, authenticating with `npx wrangler auth token`. (That is how api.pokehoops.net was removed on 2026-10-13.)
+- Copies served from Cloudflare's edge cache come back with the zone's default browser TTL (4 hours), so the site Worker resets the leaderboard's `Cache-Control` to 30s on cache hits.
+- `wrangler dev` presents requests with the route's hostname, so run the site locally with `--local-upstream localhost:<port>` or the http-to-https redirect fires.
+
+## Local test of the production setup
+```bash
+cd site && ../api/node_modules/.bin/wrangler dev -c wrangler.toml -c ../api/wrangler.toml --port 8790 --local-upstream localhost:8790
+node ../api/scripts/smoke.mjs http://localhost:8790 http://localhost:8790
+SITE=http://localhost:8790/ node ../tests/ui.cjs
+```
+Build with `python3 build.py --prod` first. `http://localhost:8790` is in `.dev.vars.example`'s allowed origins.

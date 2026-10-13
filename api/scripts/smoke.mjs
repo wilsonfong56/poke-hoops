@@ -1,6 +1,8 @@
 // End-to-end check against a running API: plays real runs and tries every cheat we guard against.
 // Usage: npm run dev (in another terminal), then: node scripts/smoke.mjs [baseUrl]
 const BASE = process.argv[2] ?? 'http://localhost:8787';
+// The page's origin, sent like a browser would. Writes from any other origin are refused.
+const ORIGIN = process.argv[3] ?? 'http://localhost:8000';
 let failed = 0;
 const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) failed++; };
 
@@ -8,7 +10,7 @@ const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
 // header through; in production Cloudflare overwrites it with the real client IP, so it can't be faked there.
 const ipFor = id => `10.${parseInt(id.slice(0, 2), 16)}.${parseInt(id.slice(2, 4), 16)}.${parseInt(id.slice(4, 6), 16)}`;
 async function call(path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', Origin: ORIGIN };
   if (body?.playerId) headers['CF-Connecting-IP'] = ipFor(body.playerId);
   const res = await fetch(BASE + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : {});
   return { status: res.status, data: await res.json() };
@@ -54,6 +56,10 @@ async function playRun({ cheat } = {}) {
   return (await call(`${run}/submit`, { playerId, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) })).data;
 }
 
+const noOrigin = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerId: crypto.randomUUID() }) });
+check(noOrigin.status === 403, `a write with no Origin (a plain script) is refused (${noOrigin.status})`);
+const foreign = await fetch(BASE + '/api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ playerId: crypto.randomUUID() }) });
+check(foreign.status === 403, `a write from another website is refused (${foreign.status})`);
 const probe = await playRun({ cheat: 'probe' });
 console.log(`      cheat-probe run scored ${probe.rating}, rank ${probe.rank}`);
 const scores = [];

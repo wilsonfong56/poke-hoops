@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Production security check for pokehoops.net. Read-only except one rate-limit probe (opt-in).
+# Usage: bash tests/security_check.sh            # ~30 checks, about 20 seconds
+#        bash tests/security_check.sh --flood    # also fires 125 writes to confirm the rate limit (blocks your IP ~1 min)
+set -u
+S=https://pokehoops.net
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+pass=0; fail=0
+ok()   { echo "PASS  $1"; pass=$((pass+1)); }
+bad()  { echo "FAIL  $1"; fail=$((fail+1)); }
+check(){ if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$@"; }
+post() { curl -s -o "$TMP/body" -w '%{http_code}' --max-time 15 -X POST "$S$1" -H 'Content-Type: application/json' "${@:2}"; }
+
+echo "== Only one public address"
+check "old site link (workers.dev) is gone"           '[ "$(code https://poke-hoops.wilsonfong56.workers.dev/)" != 200 ]'
+check "old API link (workers.dev) is gone"            '[ "$(code https://poke-hoops-api.wilsonfong56.workers.dev/api/leaderboard)" != 200 ]'
+check "api.pokehoops.net does not answer"             '[ "$(code https://api.pokehoops.net/api/leaderboard)" != 200 ]'
+check "http:// redirects to https://"                 '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://pokehoops.net/)" = "301 https://pokehoops.net/" ]'
+# Resolve www through Cloudflare's DNS so a stale local "does not exist" cache can't fail the check.
+WWW_IP="$(dig +short @1.1.1.1 www.pokehoops.net | head -1)"
+check "www redirects to pokehoops.net"                '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --resolve www.pokehoops.net:443:$WWW_IP "https://www.pokehoops.net/x?y=1")" = "301 https://pokehoops.net/x?y=1" ]'
+check "http://www redirects to https://pokehoops.net" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --resolve www.pokehoops.net:80:$WWW_IP http://www.pokehoops.net/)" = "301 https://pokehoops.net/" ]'
+
+echo "== Security headers on the page"
+curl -s -D "$TMP/h" -o "$TMP/page.html" --max-time 20 "$S/"
+H="$(tr 'A-Z' 'a-z' < "$TMP/h")"
+for hdr in "content-security-policy: default-src 'none'" "strict-transport-security: max-age=31536000" "x-content-type-options: nosniff" \
+           "referrer-policy: no-referrer" "cross-origin-opener-policy: same-origin" "cross-origin-resource-policy: same-origin" \
+           "permissions-policy: camera=()" "frame-ancestors 'none'" "connect-src 'self'" "base-uri 'none'"; do
+  check "header: $hdr" 'grep -qF "$hdr" <<<"$H"'
+done
+check "CSP script hash matches the page's only script" 'python3 - "$TMP" <<"EOF"
+import re,hashlib,base64,sys
+t=sys.argv[1]; html=open(f"{t}/page.html",encoding="utf-8").read(); h=open(f"{t}/h").read()
+s=re.findall(r"<script>(.*?)</script>",html,re.S); assert len(s)==1
+d=base64.b64encode(hashlib.sha256(s[0].encode()).digest()).decode()
+assert f"sha256-{d}" in h and "unsafe-eval" not in h and "script-src *" not in h
+EOF'
+check "page loads no third-party scripts" '! grep -qE "<script[^>]+src=" "$TMP/page.html"'
+check "page calls the API on its own origin" 'grep -q "const API = \"\";" "$TMP/page.html"'
+
+echo "== API: writes only from the page"
+check "POST with no Origin is refused (403)"          '[ "$(post /api/runs --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
+check "POST from another website is refused (403)"     '[ "$(post /api/runs -H "Origin: https://evil.example" --data "{\"playerId\":\"$(uuidgen | tr A-Z a-z)\"}")" = 403 ]'
+check "preflight from another website gets no CORS grant for it" '! curl -s -D - -o /dev/null -X OPTIONS -H "Origin: https://evil.example" $S/api/runs | grep -qi "access-control-allow-origin: https://evil.example"'
+check "oversized body is refused (413)"                '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"$(head -c 6000 /dev/zero | tr "\0" a)\"}")" = 413 ]'
+check "malformed JSON is refused (400)"                '[ "$(post /api/runs -H "Origin: $S" --data "not json")" = 400 ]'
+check "bad player id is refused (400)"                 '[ "$(post /api/runs -H "Origin: $S" --data "{\"playerId\":\"1 OR 1=1\"}")" = 400 ]'
+check "unknown run is a 404, not an error"             '[ "$(post /api/runs/00000000-0000-0000-0000-000000000000/spin -H "Origin: $S" --data "{\"playerId\":\"00000000-0000-4000-8000-000000000000\"}")" = 404 ]'
+check "unknown API path is a 404"                      '[ "$(code "$S/api/admin")" = 404 ]'
+check "PUT/DELETE are not accepted"                    '[ "$(code -X PUT "$S/api/runs")" = 404 ] && [ "$(code -X DELETE "$S/api/runs")" = 404 ]'
+check "SQL-ish leaderboard day is refused (400)"       '[ "$(code "$S/api/leaderboard?day=1%27%20OR%201=1")" = 400 ]'
+check "error replies leak no stack traces or internals" '! curl -s -X POST "$S/api/runs" -H "Origin: $S" --data "not json" | grep -qiE "at |stack|sqlite|d1|worker"'
+
+echo "== Leaderboard"
+L="$(curl -s "$S/api/leaderboard")"
+check "leaderboard exposes no player or run ids"       '! grep -qiE "player|run_id|ip_hash|\"id\"" <<<"$L"'
+curl -s -o /dev/null "$S/api/leaderboard"; LH="$(curl -s -D - -o /dev/null "$S/api/leaderboard" | tr "A-Z" "a-z")"
+check "leaderboard is served from the edge cache"      'grep -q "cf-cache-status: hit" <<<"$LH"'
+check "browsers keep it 30s, not hours"                'grep -q "cache-control: public, max-age=30" <<<"$LH"'
+check "junk query strings don't bypass the cache"      'curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit"'
+
+echo "== Repo and dependencies"
+check "no secrets or personal info tracked in git"     '! git -C "$ROOT" grep -nIiE "@gmail|/Users/|BEGIN (RSA|OPENSSH)|sk-[A-Za-z0-9]{20}|IP_SALT *= *\"[0-9a-f]{32}" -- . ":!*.lock" ":!*package-lock.json" >/dev/null'
+check "local dev settings (.dev.vars) are not tracked" '! git -C "$ROOT" ls-files --error-unmatch api/.dev.vars >/dev/null 2>&1'
+check "npm audit: 0 vulnerabilities"                  '(cd "$ROOT/api" && npm audit --json 2>/dev/null | python3 -c "import json,sys; sys.exit(json.load(sys.stdin)[\"metadata\"][\"vulnerabilities\"][\"total\"])")'
+
+if [[ "${1:-}" == "--flood" ]]; then
+  echo "== Rate limit (125 writes from this IP; your IP is blocked for about a minute)"
+  n429=0; for i in $(seq 1 125); do c=$(post /api/runs/00000000-0000-0000-0000-000000000000/spin -H "Origin: $S" --data '{"playerId":"00000000-0000-4000-8000-000000000000"}'); [ "$c" = 429 ] && n429=$((n429+1)); done
+  check "flood gets rate-limited ($n429 of 125 refused)" '[ $n429 -gt 0 ]'
+fi
+
+echo; echo "$pass passed, $fail failed"
+exit $fail

@@ -1,13 +1,17 @@
 const { JSDOM } = require('jsdom');
 const fs = require('fs');
 const base = fs.readFileSync(require('path').join(__dirname, '../dist/index.html'), 'utf8');
+// SITE: where the page is served from (default: python http.server + separate local API on :8787).
+const SITE = process.env.SITE || 'http://localhost:8000/';
 let failed = 0; const check = (ok, l) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${l}`); if (!ok) failed++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function page(playerId, api) {
   const html = api ? base.replace(/const API = "[^"]*";/, `const API = ${JSON.stringify(api)};`) : base;
   const errors = [];
-  const dom = new JSDOM(html, { url: 'http://localhost:8000/', runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
-    w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true }); w.fetch = fetch;
+  const dom = new JSDOM(html, { url: SITE, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+    w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true });
+    // Like a browser: resolve relative URLs against the page and send the page's Origin on requests.
+    w.fetch = (u, o = {}) => fetch(new URL(u, SITE), { ...o, headers: { ...(o.headers || {}), Origin: new URL(SITE).origin } });
     w.localStorage.setItem('ph:player', JSON.stringify(playerId));
     w.addEventListener('error', e => errors.push(e.message));
   } });
