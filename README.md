@@ -45,6 +45,8 @@ cd dist && python3 -m http.server 8000            # open http://localhost:8000/
 ```
 
 ## Tests
+`bash scripts/ci.sh` runs everything below plus typechecks, the production build and a dependency audit. GitHub Actions runs it on every push to `dev` and `main` and on pull requests into `main`.
+
 - `cd api && npm test`: the server's scoring matches the game's for all 568 Pokémon and 1,000 random lineups.
 - `node api/scripts/smoke.mjs`: plays full ranked runs against the API and tries each cheat (unoffered picks, fake scores, double submits, racing rerolls).
 - `node tests/ui.cjs`: drives the real page headlessly through ranked play, the leaderboard, resume after reload, and an API outage.

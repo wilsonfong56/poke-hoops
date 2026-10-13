@@ -8,10 +8,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy",
-    "db:remote": "wrangler d1 migrations apply poke-hoops --remote"
+    "db:remote": "wrangler d1 migrations apply poke-hoops --remote",
+    "stats": "node scripts/stats.mjs",
+    "ci": "bash ../scripts/ci.sh"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261009.1",
+    "jsdom": "^25.0.1",
     "typescript": "^5.9.3",
     "vitest": "^5.0.4",
     "wrangler": "^4.149.0"
