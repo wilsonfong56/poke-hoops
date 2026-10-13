@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Production security check for pokehoops.net. Read-only except one rate-limit probe (opt-in).
-# Usage: bash tests/security_check.sh            # ~30 checks, about 20 seconds
+# Usage: bash tests/security_check.sh            # all checks, about 20 seconds
+#        bash tests/security_check.sh --live     # live-site checks only (used by the 24/7 monitor)
 #        bash tests/security_check.sh --flood    # also fires 125 writes to confirm the rate limit (blocks your IP ~1 min)
 set -u
 S=https://pokehoops.net
@@ -68,12 +69,15 @@ check "leaderboard is served from the edge cache"      '(for t in 1 2 3 4; do cu
 check "browsers keep it 30s, not hours"                'grep -q "cache-control: public, max-age=30" <<<"$LH"'
 check "junk query strings don't bypass the cache"      'curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit"'
 
+if [[ " $* " != *" --live "* ]]; then
 echo "== Repo and dependencies"
 check "no secrets or personal info tracked in git"     '! git -C "$ROOT" grep -nIiE "@gmail|/Users/|BEGIN (RSA|OPENSSH)|sk-[A-Za-z0-9]{20}|IP_SALT *= *\"[0-9a-f]{32}" -- . ":!*.lock" ":!*package-lock.json" ":!tests/security_check.sh" >/dev/null'
 check "local dev settings (.dev.vars) are not tracked" '! git -C "$ROOT" ls-files --error-unmatch api/.dev.vars >/dev/null 2>&1'
 check "npm audit: 0 vulnerabilities"                  '(cd "$ROOT/api" && npm audit --json 2>/dev/null | python3 -c "import json,sys; sys.exit(json.load(sys.stdin)[\"metadata\"][\"vulnerabilities\"][\"total\"])")'
 
-if [[ "${1:-}" == "--flood" ]]; then
+fi  # end of repo checks (skipped with --live: the monitor only tests the live site)
+
+if [[ " $* " == *" --flood "* ]]; then
   echo "== Rate limit (125 writes from this IP; your IP is blocked for about a minute)"
   n429=0; for i in $(seq 1 125); do c=$(post /api/runs/00000000-0000-0000-0000-000000000000/spin -H "Origin: $S" --data '{"playerId":"00000000-0000-4000-8000-000000000000"}'); [ "$c" = 429 ] && n429=$((n429+1)); done
   check "flood gets rate-limited ($n429 of 125 refused)" '[ $n429 -gt 0 ]'
