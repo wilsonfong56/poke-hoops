@@ -317,12 +317,14 @@ const GENS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const REGION = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const TYPE_COLOR = { normal: '#9a9a78', fire: '#e0702b', water: '#4f7fe0', electric: '#d6aa12', grass: '#5ea83a', ice: '#5fb8b8', fighting: '#b0322a', poison: '#94409a', ground: '#c49a48', flying: '#8a78dc', psychic: '#e8507c', bug: '#8e9c1c', rock: '#a8902e', ghost: '#634e8a', dragon: '#6034e8', dark: '#634e40', steel: '#8a8aa8', fairy: '#d0709a' };
 const ROUNDS = [
-  { key: 'Play-In', bo: 1, target: 73 },
-  { key: 'Quarterfinal', bo: 3, target: 77 },
-  { key: 'Semifinal', bo: 5, target: 81 },
+  { key: 'Play-In', bo: 1, target: 75 },
+  { key: 'Quarterfinal', bo: 3, target: 79 },
+  { key: 'Semifinal', bo: 5, target: 82 },
   { key: 'Final', bo: 7, target: 85 },
 ];
-const PICKS_PER_SPIN = 6, REROLLS = 3;
+const PICKS_PER_SPIN = 6;
+/* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
+const REROLLS = { gen: 1, mons: 2 };
 
 /* ---------- ratings ---------- */
 const W = {
@@ -482,7 +484,7 @@ const typeTags = m => `<div class="types">${m.types.map(t => `<span class="type"
 const fmt = v => (v > 0 ? '+' : '') + v;
 
 async function newGame(ranked) {
-  S = { ranked: null, phase: 'draft', slots: [null, null, null, null, null], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
+  S = { ranked: null, phase: 'draft', slots: [null, null, null, null, null], rerolls: { ...REROLLS }, spin: null, roster: [], thrown: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
   let note = '';
   if (ranked) {
     try {
@@ -509,8 +511,7 @@ function chips() {
   const c = document.getElementById('chips');
   if (!S || S.phase === 'home') { c.innerHTML = ''; return; }
   if (S.phase === 'board') { c.innerHTML = '<span class="chip">Leaderboard</span>'; return; }
-  c.innerHTML = `<span class="chip">${S.ranked ? 'Ranked daily · ' + S.ranked.day : 'Free play'}</span>` +
-    (S.phase === 'draft' ? `<span class="chip">Rerolls <b>${S.rerolls}</b></span>` : '');
+  c.innerHTML = `<span class="chip">${S.ranked ? 'Ranked daily · ' + S.ranked.day : 'Free play'}</span>`;
 }
 
 function render() { if (typeof hideCard === 'function') hideCard(); say(''); chips(); ({ home, draft, roles, bracket, done, board })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
@@ -535,7 +536,7 @@ function home() {
     </div>
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's Power is your score on the leaderboard.</p>
     <div class="steps">
-      <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS} rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
+      <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
       <div class="step"><b>3 · Make the run</b><span>Play-In, then best-of-3, best-of-5 and best-of-7. Type matchups count.</span></div>
     </div>
@@ -578,7 +579,8 @@ function draft() {
       <div style="display:grid;gap:8px">
         <div style="font-family:var(--cond);font-weight:700;font-size:18px">${sp ? `Generation ${sp.gen}: ${REGION[GENS.indexOf(sp.gen)]} region. Take one Pokémon.` : 'Spin to draw a generation.'}</div>
         <div class="row">
-          ${sp ? `<button class="btn ghost small" id="reroll" type="button" ${S.rerolls ? '' : 'disabled'}>${S.rerolls ? `Reroll (${S.rerolls} left)` : 'No rerolls left'}</button>`
+          ${sp ? `<button class="btn ghost small" id="reroll-gen" type="button" ${S.rerolls.gen ? '' : 'disabled'}>New generation (${S.rerolls.gen} left)</button>
+                  <button class="btn ghost small" id="reroll-mons" type="button" ${S.rerolls.mons ? '' : 'disabled'}>New Pokémon (${S.rerolls.mons} left)</button>`
                : `<button class="btn" id="spin" type="button">Spin</button>`}
         </div>
       </div>
@@ -594,26 +596,31 @@ function draft() {
       </div>`).join('')}</div>` : ''}
   </section>`;
   const lock = () => app.querySelectorAll('button').forEach(b => b.disabled = true);
-  /* prev = the roster being rerolled away (null for a fresh spin); restored if the server call fails */
-  const doSpin = async prev => {
+  /* prev = the roster being rerolled away (null for a fresh spin); restored if the server call fails.
+     kind = 'gen' or 'mons' for a reroll; a Pokémon reroll keeps the generation, so the reel stays still. */
+  const doSpin = async (prev, kind) => {
     lock();
-    const reel = app.querySelector('#reel'); reel.classList.add('spinning');
+    const reel = app.querySelector('#reel');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let t = 0; const g = reel.querySelector('.g');
-    const iv = setInterval(() => { g.textContent = GENS[t++ % 9]; }, 70);
-    const minSpin = new Promise(res => setTimeout(res, reduce ? 0 : 900));
+    const sameGen = kind === 'mons';
+    if (!sameGen) reel.classList.add('spinning');
+    const iv = sameGen ? null : setInterval(() => { g.textContent = GENS[t++ % 9]; }, 70);
+    const minSpin = new Promise(res => setTimeout(res, reduce ? 0 : sameGen ? 300 : 900));
     let next;
     try {
       if (S.ranked) {
-        const d = await api(`/api/runs/${S.ranked.runId}/spin`, prev ? { reroll: prev.spin.id } : {});
+        const d = await api(`/api/runs/${S.ranked.runId}/spin`, prev ? { reroll: prev.spin.id, kind } : {});
         next = { spin: { gen: GENS[d.gen - 1], id: d.spinId }, roster: d.offered.map(id => BY_ID[id]), rerolls: d.rerollsLeft };
       } else {
-        const gi = Math.floor(rng() * 9);
-        next = { spin: { gen: GENS[gi] }, roster: sample(MONS.filter(m => m.gen === gi + 1), PICKS_PER_SPIN, new Set(picked().map(m => m.id))), rerolls: S.rerolls - (prev ? 1 : 0) };
+        const gi = sameGen ? GENS.indexOf(prev.spin.gen) : Math.floor(rng() * 9);
+        // never deal a drafted Pokémon, or one thrown back earlier this round
+        const used = new Set([...picked(), ...S.thrown].map(m => m.id));
+        next = { spin: { gen: GENS[gi] }, roster: sample(MONS.filter(m => m.gen === gi + 1), PICKS_PER_SPIN, used), rerolls: prev ? { ...S.rerolls, [kind]: S.rerolls[kind] - 1 } : S.rerolls };
       }
     } catch (e) {
       clearInterval(iv);
-      if (prev) Object.assign(S, prev);
+      if (prev) { Object.assign(S, prev); S.thrown = S.thrown.slice(0, -prev.roster.length); }
       draft(); say(e.message); return;
     }
     await minSpin; clearInterval(iv);
@@ -621,7 +628,15 @@ function draft() {
     draft(); chips();
   };
   const s = app.querySelector('#spin'); if (s) s.onclick = () => doSpin(null);
-  const r = app.querySelector('#reroll'); if (r) r.onclick = () => { const prev = { spin: S.spin, roster: S.roster }; S.spin = null; S.roster = []; draft(); doSpin(prev); };
+  for (const kind of ['gen', 'mons']) {
+    const r = app.querySelector(`#reroll-${kind}`);
+    if (r) r.onclick = () => {
+      const prev = { spin: S.spin, roster: S.roster };
+      S.thrown = [...S.thrown, ...S.roster];
+      if (kind === 'gen') S.spin = null;
+      S.roster = []; draft(); doSpin(prev, kind);
+    };
+  }
   app.querySelectorAll('.pick-pos button').forEach(b => b.onclick = async () => {
     const m = S.roster[+b.dataset.i], j = +b.dataset.p;
     if (S.ranked) {
@@ -629,7 +644,7 @@ function draft() {
       try { await api(`/api/runs/${S.ranked.runId}/pick`, { pokemonId: m.id, position: POS[j] }); }
       catch (e) { draft(); say(e.message); return; }
     }
-    S.slots[j] = m; S.spin = null; S.roster = [];
+    S.slots[j] = m; S.spin = null; S.roster = []; S.thrown = [];
     if (picked().length === 5) { S.phase = 'roles'; S.lineup = S.slots.slice(); }
     render();
   });
@@ -695,11 +710,17 @@ function autoTeamName(L) {
 function makeOpp(round) {
   const used = new Set(S.lineup.map(m => m.id));
   const target = ROUNDS[round].target + gauss() * 1.2;
-  let best = null;
-  for (let k = 0; k < 40; k++) {
-    const t = bestAssign(sample(MONS, 5, used));
+  /* start from a random five, then keep swapping one Pokémon for a random other while that moves the team's Power
+     closer to the target. Random fives alone rarely reach the late-round targets (a Final opponent averaged 82.6
+     against a target of 85), which made the Final no harder than the Semifinal. */
+  let t = bestAssign(sample(MONS, 5, used));
+  let best = { lineup: t, pw: teamPower(t) };
+  for (let k = 0; k < 300 && Math.abs(best.pw - target) > .3; k++) {
+    const five = best.lineup.slice();
+    five[Math.floor(rng() * 5)] = sample(MONS, 1, new Set([...used, ...five.map(m => m.id)]))[0];
+    t = bestAssign(five);
     const pw = teamPower(t);
-    if (!best || Math.abs(pw - target) < Math.abs(best.pw - target)) best = { lineup: t, pw };
+    if (Math.abs(pw - target) < Math.abs(best.pw - target)) best = { lineup: t, pw };
   }
   const g = {}; best.lineup.forEach(m => g[m.gen] = (g[m.gen] || 0) + 1);
   const home = REGION[+Object.entries(g).sort((a, b) => b[1] - a[1])[0][0] - 1];
@@ -981,7 +1002,7 @@ function openHelp() {
   <h3>1 · Draft</h3>
   <ul>
     <li>Press <b>Spin</b> to draw a generation, from I (Kanto) to IX (Paldea). You're offered ${PICKS_PER_SPIN} Pokémon from it; take one by tapping its rating at an open position.</li>
-    <li>Do that five times. You get ${REROLLS} <b>rerolls</b> per run to throw a roster back and spin again.</li>
+    <li>Do that five times. Each run gets ${REROLLS.gen} <b>generation reroll</b> (a new generation and new Pokémon) and ${REROLLS.mons} <b>Pokémon rerolls</b> (same generation, ${PICKS_PER_SPIN} Pokémon you haven't seen this round).</li>
     <li>Each card shows the Pokémon's best rating (<b>OVR</b>), its height, and its rating at all five positions. Positions you've already filled are greyed out, and the best open one is outlined.</li>
     <li><b>Legendaries</b> (gold cards) are rare, about 1 in 17 spins, and each has an ability from its main type:</li>
   </ul>

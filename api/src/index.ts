@@ -2,7 +2,7 @@
 // The server deals every spin and computes the score; the browser only sends choices.
 import data from '../../data/pokemon.json';
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from 'obscenity';
-import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon } from './rules';
+import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon, type RerollKind } from './rules';
 
 export interface Env {
   DB: D1Database;
@@ -82,12 +82,18 @@ const pickedIds = async (env: Env, runId: string) => (await picksOf(env, runId))
 const openSpin = (env: Env, runId: string, round: number) => env.DB
   .prepare('SELECT * FROM spins WHERE run_id = ? AND round = ? AND picked_pokemon_id IS NULL AND rerolled = 0')
   .bind(runId, round).first<Spin>();
-// Rerolls used is counted from the spins table, never stored as a counter, so it can't drift out of sync.
-async function rerollsLeft(env: Env, runId: string): Promise<number> {
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM spins WHERE run_id = ? AND rerolled = 1').bind(runId).first<{ n: number }>();
-  return REROLLS - (r?.n ?? 0);
+// Rerolls used are counted from the spins table, never stored as counters, so they can't drift out of sync.
+// Rerolls from before the gen/Pokémon split have no kind and count as generation rerolls.
+const KIND_SQL = "COALESCE(reroll_kind, 'gen')";
+type RerollsLeft = Record<RerollKind, number>;
+async function rerollsLeft(env: Env, runId: string): Promise<RerollsLeft> {
+  const { results } = await env.DB
+    .prepare(`SELECT ${KIND_SQL} AS kind, COUNT(*) AS n FROM spins WHERE run_id = ? AND rerolled = 1 GROUP BY 1`)
+    .bind(runId).all<{ kind: RerollKind; n: number }>();
+  const used = (k: RerollKind) => results.find(r => r.kind === k)?.n ?? 0;
+  return { gen: Math.max(0, REROLLS.gen - used('gen')), mons: Math.max(0, REROLLS.mons - used('mons')) };
 }
-const spinView = (s: Spin, rerollsLeft: number) =>
+const spinView = (s: Spin, rerollsLeft: RerollsLeft) =>
   ({ spinId: s.id, round: s.round, gen: s.gen, offered: JSON.parse(s.offered) as number[], rerollsLeft });
 
 /* POST /api/runs  {playerId} -> start today's run, or resume one still in progress.
@@ -120,7 +126,7 @@ async function startRun(env: Env, req: Request) {
   const id = crypto.randomUUID();
   try {
     await env.DB.prepare('INSERT INTO runs (id, player_id, day, ip_hash) VALUES (?, ?, ?, ?)').bind(id, playerId, day, hash).run();
-    return { runId: id, day, round: 1, picks: [], positions: [], rerollsLeft: REROLLS, resumed: false };
+    return { runId: id, day, round: 1, picks: [], positions: [], rerollsLeft: { ...REROLLS }, resumed: false };
   } catch (e) {
     // The UNIQUE (player_id, day) constraint fired: a second request for this player won the race.
     if (!isUniqueViolation(e)) throw e;
@@ -130,8 +136,9 @@ async function startRun(env: Env, req: Request) {
   }
 }
 
-/* POST /api/runs/:id/spin  {playerId, reroll?: spinId} -> the current round's roster.
-   A reroll names the roster it replaces, so duplicate clicks can only reroll it once. */
+/* POST /api/runs/:id/spin  {playerId, reroll?: spinId, kind?: 'gen' | 'mons'} -> the current round's roster.
+   A reroll names the roster it replaces, so duplicate clicks can only reroll it once. A 'mons' reroll keeps the
+   generation and never re-offers a Pokémon already thrown back this round. */
 async function spin(env: Env, req: Request, runId: string) {
   const b = await body(req);
   const run = await loadRun(env, runId, playerIdFrom(b));
@@ -141,22 +148,29 @@ async function spin(env: Env, req: Request, runId: string) {
   if (round > 5) throw new HttpError(409, 'All five picks are in. Submit your lineup.');
 
   const open = await openSpin(env, runId, round);
-  let left = await rerollsLeft(env, runId);
+  const left = await rerollsLeft(env, runId);
+  const kind: RerollKind = b.kind === 'mons' ? 'mons' : 'gen';
   if (open && !b.reroll) return spinView(open, left); // repeat request: same roster, nothing new dealt
   if (!open && b.reroll) throw new HttpError(409, 'There is no roster to reroll yet.');
   if (open && b.reroll) {
     if (Number(b.reroll) !== open.id) throw new HttpError(409, 'That roster was already rerolled.');
     // One statement checks and spends the reroll, so a double-clicked reroll can only spend one.
     const res = await env.DB.prepare(
-      `UPDATE spins SET rerolled = 1 WHERE id = ? AND rerolled = 0 AND picked_pokemon_id IS NULL
-         AND (SELECT COUNT(*) FROM spins WHERE run_id = ? AND rerolled = 1) < ?`,
-    ).bind(open.id, runId, REROLLS).run();
-    if (res.meta.changes !== 1) throw new HttpError(409, left > 0 ? 'That roster was already rerolled.' : 'No rerolls left.');
-    left -= 1;
+      `UPDATE spins SET rerolled = 1, reroll_kind = ? WHERE id = ? AND rerolled = 0 AND picked_pokemon_id IS NULL
+         AND (SELECT COUNT(*) FROM spins WHERE run_id = ? AND rerolled = 1 AND ${KIND_SQL} = ?) < ?`,
+    ).bind(kind, open.id, runId, kind, REROLLS[kind]).run();
+    if (res.meta.changes !== 1) {
+      throw new HttpError(409, left[kind] > 0 ? 'That roster was already rerolled.' : `No ${kind === 'gen' ? 'generation' : 'Pokémon'} rerolls left.`);
+    }
+    left[kind] -= 1;
   }
 
-  const gen = Math.floor(rand() * 9) + 1;
-  const offered = sample(MONS.filter(m => m.gen === gen), PICKS_PER_SPIN, new Set(picks), rand).map(m => m.id);
+  const gen = open && b.reroll && kind === 'mons' ? open.gen : Math.floor(rand() * 9) + 1;
+  // Never deal a drafted Pokémon, or one thrown back earlier this round.
+  const { results: thrown } = await env.DB.prepare('SELECT offered FROM spins WHERE run_id = ? AND round = ? AND rerolled = 1')
+    .bind(runId, round).all<{ offered: string }>();
+  const used = new Set([...picks, ...thrown.flatMap(t => JSON.parse(t.offered) as number[])]);
+  const offered = sample(MONS.filter(m => m.gen === gen), PICKS_PER_SPIN, used, rand).map(m => m.id);
   try {
     const s = await env.DB.prepare('INSERT INTO spins (run_id, round, gen, offered) VALUES (?, ?, ?, ?) RETURNING *')
       .bind(runId, round, gen, JSON.stringify(offered)).first<Spin>();

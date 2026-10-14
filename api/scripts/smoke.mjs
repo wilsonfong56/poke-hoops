@@ -26,10 +26,16 @@ async function playRun({ cheat } = {}) {
     if (round === 1 && cheat === 'probe') {
       const again = await call(`${run}/spin`, { playerId });
       check(JSON.stringify(again.data.offered) === JSON.stringify(s.data.offered), 'repeating a spin returns the same roster, no free reroll');
-      const racing = await Promise.all([1, 2, 3].map(() => call(`${run}/spin`, { playerId, reroll: s.data.spinId })));
-      check(racing.filter(r => r.status === 200).length === 1, 'three rerolls fired at once spend exactly one');
+      const racing = await Promise.all([1, 2, 3].map(() => call(`${run}/spin`, { playerId, reroll: s.data.spinId, kind: 'mons' })));
+      check(racing.filter(r => r.status === 200).length === 1, 'three Pokémon rerolls fired at once spend exactly one');
+      const first = s.data;
       s = await call(`${run}/spin`, { playerId });
-      check(s.data.rerollsLeft === 2, `rerolls left is 2 after that (got ${s.data.rerollsLeft})`);
+      check(JSON.stringify(s.data.rerollsLeft) === '{"gen":1,"mons":1}', `rerolls left is 1 gen, 1 Pokémon after that (got ${JSON.stringify(s.data.rerollsLeft)})`);
+      check(s.data.gen === first.gen && !s.data.offered.some(id => first.offered.includes(id)), `a Pokémon reroll keeps Gen ${first.gen} and deals ${s.data.offered.length} new Pokémon`);
+      s = (await call(`${run}/spin`, { playerId, reroll: s.data.spinId, kind: 'gen' })).data;
+      const noGen = await call(`${run}/spin`, { playerId, reroll: s.spinId, kind: 'gen' });
+      check(noGen.status === 409 && s.rerollsLeft.gen === 0, `a second generation reroll is refused (${noGen.status}: ${noGen.data.error})`);
+      s = await call(`${run}/spin`, { playerId });
       const notOffered = [25, 6, 150, 448, 94].find(id => !s.data.offered.includes(id));
       const bad = await call(`${run}/pick`, { playerId, pokemonId: notOffered, position: 'PG' });
       check(bad.status === 400, `picking a Pokémon that was not offered is rejected (${bad.status})`);
