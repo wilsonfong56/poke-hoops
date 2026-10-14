@@ -26,6 +26,7 @@ screens = {
         "row(2, 89.4, null, ['Zacian','Moltres','Xurkitree','Dragonite','Cetitan']),"
         "row(3, 84.0, 'Sample Squad', ['Hawlucha','Magmortar','Chesnaught','Haxorus','Rhyperior']),"
         "row(4, 80.1, 'Wilson Ballers', ['Lucario','Gengar','Garchomp','Snorlax','Wailord'])] });"
+        "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers' });"
         "S = { phase: 'board' }; render();"),
     'profile': (
         "S = { ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: { gen: 1, mons: 2 }, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };"
