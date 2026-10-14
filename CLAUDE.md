@@ -15,3 +15,6 @@ GitHub can't enforce this on a private repo on the free plan; once the repo is p
 ## Never
 - Print or write secrets (`IP_SALT`, `GITHUB_TOKEN` on the monitor Worker, `CLAUDE_CODE_OAUTH_TOKEN` in GitHub). Secret-touching commands use the global wrangler, never `npx`.
 - Change production (merge, rollback, Cloudflare settings, database writes) without asking Wilson.
+
+## Learnings
+- 2026-10-14: `src/game.html` is one file with one global stylesheet, so a short class name on a new element picks up an existing rule. `.top` is the page header (flex, padding, border), and it broke the draft cards' position buttons. Grep `^\.<name>` before reusing a short class name, and check `tools/phone_shots.py` output by eye, because the tests can't see layout. `phone_shots.py` builds game states by hand (`S = {...}`), so update it whenever the shape of `S` changes.

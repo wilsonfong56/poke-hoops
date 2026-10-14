@@ -1,6 +1,6 @@
 # Poké Hoops
 
-Draft five Pokémon into a basketball starting five, set their positions, and try to win four playoff series against random teams. A ranked daily mode puts your team on a global leaderboard.
+Draft five Pokémon into a basketball starting five, one pick per position, and try to win four playoff series against random teams. A ranked daily mode puts your team on a global leaderboard.
 
 **Play it:** https://pokehoops.net
 
@@ -8,8 +8,8 @@ Inspired by [82-0](https://www.82-0.com/) and LoLdle's Worlds Mayhem. Unofficial
 
 ## How it plays
 1. **Draft:** spin a generation (I to IX) and take one of six Pokémon from it. Five rounds, three rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.
-2. **Set positions:** each Pokémon gets a rating at PG, SG, SF, PF and C from its base stats and height. Chemistry rewards type variety and teammates from the same region.
-3. **Playoffs:** a single-game Play-In, then best-of-3, best-of-5 and best-of-7 against opponents that get stronger each round. Type matchups at each position matter.
+2. **Positions:** each Pokémon gets a rating at PG, SG, SF, PF and C from its base stats and height. You draft each pick straight into an open position, and it stays there. Chemistry rewards type variety and teammates from the same region.
+3. **Playoffs:** a single-game Play-In, then best-of-3, best-of-5 and best-of-7 against opponents that get stronger each round. Type matchups at each position matter. Tip off plays a game out move by move; Sim the series skips to the results.
 
 ## Architecture
 | Part | What it does | Stack |
