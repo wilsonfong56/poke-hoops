@@ -68,7 +68,7 @@ curl -s -o /dev/null "$S/api/leaderboard"; LH="$(curl -s -D - -o /dev/null "$S/a
 # The 30s cache can expire between two requests, so allow a few tries before calling it a miss.
 check "leaderboard is served from the edge cache"      '(for t in 1 2 3 4; do curl -s -D - -o /dev/null "$S/api/leaderboard" | grep -qi "cf-cache-status: hit" && exit 0; sleep 1; done; exit 1)'
 check "browsers keep it 30s, not hours"                'grep -q "cache-control: public, max-age=30" <<<"$LH"'
-check "junk query strings don't bypass the cache"      'curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit"'
+check "junk query strings don't bypass the cache"      '(for t in 1 2 3 4; do curl -s -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)"; curl -s -D - -o /dev/null "$S/api/leaderboard?day=$(date -u +%F)&junk=$RANDOM" | grep -qi "cf-cache-status: hit" && exit 0; sleep 1; done; exit 1)'
 
 if [[ " $* " != *" --live "* ]]; then
 echo "== Repo and dependencies"
