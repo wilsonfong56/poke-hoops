@@ -59,6 +59,7 @@ Ranked starts used to require a Cloudflare Turnstile token. It was removed becau
 - Cloudflare Workers Builds (connected in the dashboard) should deploy from `main` only, with non-production branch builds off. Suggested settings:
   - **poke-hoops-api**: root directory `api`, build command `npm ci`, deploy command `npx wrangler deploy`.
   - **poke-hoops** (site): root directory `/`, build command `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy command `cd site && ../api/node_modules/.bin/wrangler deploy`. Check the first build log: the site build needs Python 3 with Pillow.
+- If Cloudflare's "Workers Builds" checks turn red on `main` while the deploys themselves happened (compare `wrangler deployments list` with the merge times), Cloudflare lost its link to GitHub after deploying (dashboard banner: "Error fetching GitHub User or Organization details"). Disconnecting and reconnecting the repo under each Worker's Settings -> Builds fixed it on 2026-10-14; it doesn't touch the running site.
 - D1 migrations are not applied by CI/CD. Run `npm run db:remote` from `api/` before merging a change that adds a migration, then confirm `npx wrangler d1 migrations list poke-hoops --remote` shows nothing pending. Merging first means the new code queries a column that doesn't exist yet (this broke the leaderboard for ~5 minutes on 2026-10-13).
 
 ## Check it worked
