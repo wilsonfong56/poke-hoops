@@ -110,7 +110,10 @@ async function draftRounds(p, n, { reroll } = {}) {
   if (p.$('#lb-more')) {
     p.click(p.$('#lb-more'));
     const all = p.$$('#lbody ol.lb'); const n = all[all.length - 1].querySelectorAll('.lb-row').length;
-    check(n > 5 && p.$('#lb-more').textContent.includes('top 5'), `Show all lists every team (${n} rows), and the button switches back`);
+    check(n > 5 && p.$('#lb-more').textContent.includes('Show less'), `Show all lists every team (${n} rows), and the button switches back`);
+    p.click(p.$('#lb-more'));
+    const back = p.$$('#lbody ol.lb'); const k = back[back.length - 1].querySelectorAll('.lb-row').length;
+    check(k === 5 && p.$('#lb-more').textContent.includes('Show all'), `Show less collapses back to the top 5 (${k} rows)`);
   }
   check(!p.errors.length, 'no script errors on the ranked path');
 

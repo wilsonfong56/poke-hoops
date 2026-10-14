@@ -257,6 +257,8 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .mc-stats i { display: block; height: 6px; border-radius: 3px; background: var(--jersey) }
 
 /* leaderboard */
+.lb-toggle { width: 100%; margin-top: 10px; padding: 10px; background: transparent; border: 2px dashed var(--line); border-radius: 12px; font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+.lb-toggle:hover { color: var(--ink); border-color: var(--jersey) }
 .lb-head { font-family: var(--cond); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px }
 .lb { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
 .lb-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px }
@@ -950,10 +952,11 @@ async function board() {
     ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? 'Today' : 'Top ' + TOP}</h3>` : ''}
     ${missing && !beyond ? `<p class="note">Your run (OVR ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}
     <ol class="lb">${(all ? d.entries : d.entries.slice(0, TOP)).map(e => rowHtml(e, isMine(e))).join('')}</ol>
-    ${d.entries.length > TOP ? `<div class="row"><button class="btn ghost small" id="lb-more" type="button">${all ? 'Show top ' + TOP : 'Show all'}</button></div>` : ''}
+    ${d.entries.length > TOP ? `<button class="lb-toggle" id="lb-more" type="button" aria-expanded="${all}">${all ? 'Show less ▴' : 'Show all ▾'}</button>` : ''}
     <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>`
     : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
-    const more = body.querySelector('#lb-more'); if (more) more.onclick = () => draw(!all);
+    const more = body.querySelector('#lb-more');
+    if (more) more.onclick = () => { draw(!all); if (all) body.scrollIntoView?.({ block: 'start' }); }; // collapsing: back to the top of the list
   };
   draw(false);
 }
