@@ -56,6 +56,10 @@ async function draftRounds(p, n, { reroll } = {}) {
     p0.click(p0.$('#help-close'));
     check(!(dlg.open || dlg.hasAttribute('open')), 'Close shuts the guide');
     check(!p0.errors.length, `no script errors on the home screen or guide (${p0.errors.join('; ')})`);
+    // every pairing of type combinations gives a finite type edge (immunities used to give Infinity)
+    const badEdges = p0.w.eval(`(() => { const reps = Object.values(Object.fromEntries(MONS.map(m => [m.types.join('/'), m]))); let bad = 0;
+      for (const a of reps) for (const b of reps) if (!Number.isFinite(edge(a, b))) bad++; return bad + ' of ' + reps.length ** 2; })()`);
+    check(badEdges.startsWith('0 of'), `every type matchup has a finite edge (non-finite: ${badEdges})`);
     // home lineup: yesterday's #1 team, with a caption (stub the server's answer)
     const champ = ['Raichu', 'Charizard', 'Lucario', 'Snorlax', 'Wailord'].map(n => p0.w.eval('MONS').find(m => m.name === n));
     p0.w.eval(`api = async () => ({ entries: [{ rank: 1, rating: 91.3, team_name: 'Yesterday Kings', ${['pg', 'sg', 'sf', 'pf', 'c'].map((k, i) => `${k}_id: ${champ[i].id}`).join(', ')} }] }); localStorage.removeItem('ph:showcase'); home();`);

@@ -432,7 +432,9 @@ function mult(atk, defTypes) { return defTypes.reduce((x, t) => x * ((EFF[atk] |
 function edge(a, b) {
   const off = Math.max(...a.types.map(t => mult(t, b.types)));
   const def = Math.max(...b.types.map(t => mult(t, a.types)));
-  return Math.log2(off) - Math.log2(def); /* +1 = you hit them 2x harder than they hit you */
+  /* an immunity (x0) counts like a double resist (x0.25): log2(0) is -Infinity, which used to decide the whole game
+     and showed "Types +Infinity" (or NaN, an automatic loss, when both teams had one) */
+  return Math.log2(Math.max(off, .25)) - Math.log2(Math.max(def, .25)); /* +1 = you hit them 2x harder than they hit you */
 }
 
 /* ---------- rng ---------- */
