@@ -41,14 +41,15 @@ const [t] = query(`
          (SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE day >= date('now', '-6 days')) AS visitors_7d`);
 
 const peak = Math.max(1, ...days.map(d => d.players));
-console.log('Poké Hoops per day (UTC). Visitors = browsers that opened the game (free play included); ranked = played the ranked daily.\n');
-console.log('day          visitors  networks  ranked  new  finished');
 const allDays = [...new Set([...Object.keys(visits), ...days.map(d => d.day)])].sort().reverse().slice(0, 14);
+console.log('Poké Hoops per day (UTC). Visitors = browsers that opened the game (free play included); ranked = played the ranked daily.\n');
+const showBars = allDays.length >= 2; // one day has nothing to compare against, so its bar is just a block
+console.log(`day          visitors  networks  ranked  new  finished${showBars ? '  visitors (bar = share of the busiest day)' : ''}`);
 const byDay = Object.fromEntries(days.map(d => [d.day, d]));
 const top = Math.max(1, ...allDays.map(day => visits[day]?.visitors ?? 0), peak);
 for (const day of allDays) {
   const v = visits[day] ?? { visitors: 0, networks: 0 }, d = byDay[day] ?? { players: 0, new_players: 0, finished: 0 };
-  console.log(`${day}  ${String(v.visitors).padStart(8)}  ${String(v.networks).padStart(8)}  ${String(d.players).padStart(6)}  ${String(d.new_players).padStart(3)}  ${String(d.finished).padStart(8)}  ${'█'.repeat(Math.round(v.visitors / top * 30))}`);
+  console.log(`${day}  ${String(v.visitors).padStart(8)}  ${String(v.networks).padStart(8)}  ${String(d.players).padStart(6)}  ${String(d.new_players).padStart(3)}  ${String(d.finished).padStart(8)}${showBars ? '  ' + '▇'.repeat(Math.max(1, Math.round(v.visitors / top * 30))) : ''}`);
 }
 if (!allDays.length) console.log('(no visits yet)');
 console.log(`\nLast 7 days: ${t.visitors_7d} visitors, ${t.last_7_days} ranked players.   All-time ranked players: ${t.all_time}   Came back on 2+ days: ${t.came_back}`);
