@@ -60,20 +60,24 @@ export const teamOvr = (lineup: Mon[]) => {
   return Math.round(lineup.reduce((a, m, i) => a + Math.min(99, rating(m, POS[i]) + boost[i]), 0) / 5 * 10) / 10;
 };
 
+// Chemistry points scale with how hard an outcome is to get (see src/game.html, which this mirrors).
+const TYPE_BONUS: Record<number, number> = { 8: .5, 9: 1.5, 10: 3.5 };
+const REPEAT_PENALTY: Record<number, number> = { 3: -1, 4: -2.5 };
+const REGION_BONUS: Record<number, number> = { 3: 1, 4: 3, 5: 5.5 };
 export function chemistry(lineup: Mon[]): number {
   let total = 0;
-  const types = new Set(lineup.flatMap(m => m.types));
-  total += Math.min(3, Math.max(-2, types.size - 6));
+  const typeCount: Record<string, number> = {};
+  lineup.forEach(m => m.types.forEach(t => (typeCount[t] = (typeCount[t] || 0) + 1)));
+  const types = Object.keys(typeCount);
+  const repeated = types.reduce((a, t) => a + typeCount[t] - 1, 0);
+  total += TYPE_BONUS[types.length] ?? 0;
+  total += REPEAT_PENALTY[Math.min(4, repeated)] ?? 0;
   const gens: Record<number, number> = {};
   lineup.forEach(m => (gens[m.gen] = (gens[m.gen] || 0) + 1));
-  const pairs = Object.values(gens).reduce((a, c) => a + c * (c - 1) / 2, 0);
-  if (pairs) total += Math.min(2, pairs * .5);
-  const captains = lineup.filter(m => abilityOf(m) === 'captain').length;
-  total += 2 * captains; // Captain: +2 chemistry each
-  const legs = lineup.filter(m => m.leg).length;
-  if (legs >= 3 && !captains) total += -(legs - 2) * 1.5; // ...and no penalty for stacking legendaries
+  total += REGION_BONUS[Math.max(...Object.values(gens))] ?? 0;
+  total += 2 * lineup.filter(m => abilityOf(m) === 'captain').length; // Captain: +2 chemistry each
   if (!lineup.some(m => m.h >= 15)) total += -2;
-  if (lineup[0].h <= 4) total += 1;
+  if (lineup[0].h <= 4) total += 3.5;
   return Math.round(total * 10) / 10;
 }
 
