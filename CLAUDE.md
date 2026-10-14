@@ -1,0 +1,17 @@
+# Poké Hoops: rules for any Claude session in this repo
+
+Live at https://pokehoops.net. Read `DEPLOY.md` and `docs/poke-hoops.md` before changing anything.
+
+## Shipping rule (Wilson, 2026-10-14)
+**Only merge into `main` when `dev` runs with no errors.** Concretely:
+1. Work on `dev`. Never commit or push to `main` directly; `main` auto-deploys to production.
+2. Run `bash scripts/ci.sh` locally, push `dev`, and wait for every check on that exact `dev` commit to finish. All must be `success`: none failing, none pending.
+3. Open a PR `dev` -> `main`; merge only when every `test` check on the PR is `success`. "Finished" is not "passed".
+4. If the change adds `api/migrations/*`, apply it first (`cd api && npm run db:remote`) and confirm `npx wrangler d1 migrations list poke-hoops --remote` shows nothing pending. Never grep-filter that output.
+5. After the merge: both "Workers Builds" checks on the main commit succeed (recheck a few minutes later), `bash tests/security_check.sh --live` ends `0 failed`, then fast-forward `dev` to `main`.
+
+GitHub can't enforce this on a private repo on the free plan; once the repo is public, turn on branch protection for `main` (require the `test` check, no direct pushes).
+
+## Never
+- Print or write secrets (`IP_SALT`, `GITHUB_TOKEN` on the monitor Worker, `CLAUDE_CODE_OAUTH_TOKEN` in GitHub). Secret-touching commands use the global wrangler, never `npx`.
+- Change production (merge, rollback, Cloudflare settings, database writes) without asking Wilson.
