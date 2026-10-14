@@ -55,7 +55,8 @@ async function startGitHubMonitor(env: Env, reason: string): Promise<void> {
 
 export default {
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
-    if (event.cron === '13 */6 * * *') return startGitHubMonitor(env, 'scheduled full check');
+    // Any schedule other than the 5-minute quick check means "run the full GitHub check now".
+    if (event.cron !== '*/5 * * * *') return startGitHubMonitor(env, `scheduled full check (${event.cron})`);
     const problems = await quickCheck();
     if (problems.length === 0) return console.log('healthy');
     // A failure is re-checked once a minute later before waking GitHub, to skip one-off blips.

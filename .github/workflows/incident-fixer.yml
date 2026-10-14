@@ -45,6 +45,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # The wake-up event comes from our own monitor workflow, which runs as GitHub's github-actions bot. Allow
+          # only that bot; repository_dispatch needs a token with write access to this repo, so outsiders can't send it.
+          allowed_bots: github-actions
           claude_args: --max-turns 80 --allowedTools "Bash,Read,Edit,Write,Glob,Grep"
           prompt: |
             You are the on-call engineer for Poké Hoops (https://pokehoops.net), a browser game: a Cloudflare Worker
