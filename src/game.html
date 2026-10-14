@@ -381,9 +381,12 @@ function bestAssign(team) {
 /* chemistry: what makes five Pokémon a team */
 function chemistry(lineup) {
   const items = [];
-  const types = new Set(lineup.flatMap(m => m.types));
-  const div = Math.min(3, Math.max(-2, types.size - 6));
-  if (div) items.push([div, div > 0 ? `${types.size} different types on the floor` : `Only ${types.size} types, easy to scheme against`]);
+  /* every type on the floor counts once (both types of a dual-type); 6 different is neutral */
+  const typeCount = {}; lineup.forEach(m => m.types.forEach(t => typeCount[t] = (typeCount[t] || 0) + 1));
+  const types = Object.keys(typeCount), repeats = types.filter(t => typeCount[t] > 1);
+  const div = Math.min(3, Math.max(-2, types.length - 6));
+  if (div) items.push([div, div > 0 ? `${types.length} different types on the floor`
+    : `Only ${types.length} different types${repeats.length ? ` (${repeats.map(t => `${t} ×${typeCount[t]}`).join(', ')})` : ''}, easy to scheme against`]);
   const gens = {}; lineup.forEach(m => gens[m.gen] = (gens[m.gen] || 0) + 1);
   const pairs = Object.values(gens).reduce((a, c) => a + c * (c - 1) / 2, 0);
   if (pairs) items.push([Math.min(2, pairs * .5), `${REGION[+Object.entries(gens).sort((a, b) => b[1] - a[1])[0][0] - 1]} teammates know each other`]);
@@ -1036,7 +1039,7 @@ function openHelp() {
     <tr><td>C</td><td>Size, HP and Defense</td></tr>
   </table>
   <p>A Pokémon stays at the position you drafted it at, so think ahead: taking a great center in round 1 means every later big has to play somewhere else.</p>
-  <p><b>Chemistry</b> adds or takes away points: many different types (+), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
+  <p><b>Chemistry</b> adds or takes away points: different types (count every type on the team once, both types of a dual-type included: 6 different is neutral, each one more is +1 up to +3, each one fewer is −1 down to −2, so repeating a type costs you), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
   <p>Your team's <b>OVR</b> is its <b>Ratings</b> (the average of each Pokémon's rating at its position) plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
   <h3>3 · Playoffs</h3>
   <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. Higher OVR and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
