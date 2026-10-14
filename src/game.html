@@ -846,7 +846,7 @@ function bracket() {
       const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup);
       const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even';
       const d = duel(m, O.lineup[i], i), dl = duelLabel(d);
-      return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e"><span class="${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span>${dl ? ` · <span class="${d.net > 0 ? 'plus' : 'minus'}">${dl}</span>` : ''}</span></div>`;
+      return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e">${label === 'Even' && dl ? '' : `<span class="${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span>`}${label !== 'Even' && dl ? ' · ' : ''}${dl ? `<span class="${d.net > 0 ? 'plus' : 'minus'}">${dl}</span>` : ''}</span></div>`;
     }).join('')}</div>
     <div class="games" id="games">${O.games.filter(g => !(live && g === live && !live.revealed)).map((g, i) => gameHtml(g, i)).join('')}</div>
     ${live ? pbpHtml(live, live.revealed) : ''}
