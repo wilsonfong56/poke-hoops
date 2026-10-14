@@ -11,6 +11,9 @@ routes = [
   { pattern = "www.pokehoops.net", custom_domain = true },
 ]
 
+[vars]
+CANONICAL = "pokehoops.net"
+
 [assets]
 directory = "../dist"
 binding = "ASSETS"
@@ -20,3 +23,24 @@ run_worker_first = true   # every request goes through src/index.ts (redirects +
 [[services]]
 binding = "API"
 service = "poke-hoops-api"
+
+# Staging: dev.pokehoops.net, built from the `dev` branch (Worker "poke-hoops-staging").
+# Deploy with `wrangler deploy --env staging`. Nothing here touches production: its own address,
+# its own API Worker, and that Worker has its own database.
+[env.staging]
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "dev.pokehoops.net", custom_domain = true }]
+
+[env.staging.vars]
+CANONICAL = "dev.pokehoops.net"
+STAGING = "1"
+
+[env.staging.assets]
+directory = "../dist"
+binding = "ASSETS"
+run_worker_first = true
+
+[[env.staging.services]]
+binding = "API"
+service = "poke-hoops-api-staging"

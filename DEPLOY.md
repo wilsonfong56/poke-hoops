@@ -53,6 +53,13 @@ Ranked starts used to require a Cloudflare Turnstile token. It was removed becau
 - Fire drill: Actions -> Site monitor -> Run workflow -> tick "Fire drill". It opens a `[Drill]` issue, the fixer comments, and the next real check closes it.
 - Minutes: about 4 runs a day (~120 a month) plus incidents, far inside the private-repo free 2,000.
 
+## Staging: dev.pokehoops.net (added 2026-10-14)
+The `dev` branch runs at https://dev.pokehoops.net, so a change can be tried on a phone before it reaches production. It's a separate copy of everything: Workers `poke-hoops-staging` (site) and `poke-hoops-api-staging` (API, no public address), D1 database `poke-hoops-staging`, its own `IP_SALT` secret and rate-limit namespaces (1003/1004). Configured as `[env.staging]` in `site/wrangler.toml` and `api/wrangler.toml`. It answers `X-Robots-Tag: noindex`, and its daily ranked cap is 100 per network instead of 20.
+- Deploy by hand: `python3 build.py --prod`, then `npx wrangler deploy --env staging` from `api/`, then `../api/node_modules/.bin/wrangler deploy --env staging` from `site/`.
+- Automatic deploys come from Workers Builds on each staging Worker, connected to branch `dev`: API root `api`, build `npm ci`, deploy `npx wrangler deploy --env staging`; site root `/`, build `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy `cd site && ../api/node_modules/.bin/wrangler deploy --env staging`.
+- Migrations: `npx wrangler d1 migrations apply poke-hoops-staging --remote --env staging` (from `api/`), before pushing a `dev` commit that needs them.
+- `site/src/index.ts` reads its own address from the `CANONICAL` var, which drives the http/www redirect and the leaderboard cache key. A hard-coded `pokehoops.net` would redirect staging to production and serve it production's cached leaderboard.
+
 ## Branches and CI/CD
 - Work on **`dev`**. Every push runs `.github/workflows/ci.yml` (= `scripts/ci.sh`). Merge `dev` into **`main`** through a pull request once CI is green; `main` is what production runs.
 - Branch protection (require CI before merging into `main`) needs the repo to be public on a free GitHub plan.
