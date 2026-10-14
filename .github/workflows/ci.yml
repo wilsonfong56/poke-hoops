@@ -1,11 +1,11 @@
 name: CI
 # Runs scripts/ci.sh (typecheck, production build, scoring parity, cheat + UI tests against a local site + API,
-# dependency audit) on every push to dev/main and on every pull request into main.
+# dependency audit) on every push to dev/main and on every pull request into dev or main.
 on:
   push:
     branches: [dev, main]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
