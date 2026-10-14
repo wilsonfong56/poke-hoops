@@ -8,7 +8,9 @@ export type Mon = {
 export const POS = ['PG', 'SG', 'SF', 'PF', 'C'] as const;
 export type Pos = (typeof POS)[number];
 export const PICKS_PER_SPIN = 6;
-export const REROLLS = 3;
+// Per run: 'gen' redraws the generation and its Pokémon, 'mons' keeps the generation and redraws the Pokémon.
+export const REROLLS = { gen: 1, mons: 2 } as const;
+export type RerollKind = keyof typeof REROLLS;
 
 type Stat = 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe' | 'size';
 const W: Record<Pos, Partial<Record<Stat, number>>> = {

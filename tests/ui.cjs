@@ -27,10 +27,16 @@ async function draftRounds(p, n, { reroll } = {}) {
     p.click(await p.until(() => p.$('#spin'), 'spin button'));
     await p.until(() => p.$$('.pcard').length, 'roster');
     if (reroll && i === 0) {
-      const first = p.$$('.pcard .nm').map(e => e.textContent).join();
-      p.click(p.$('#reroll'));
-      await p.until(() => p.$$('.pcard').length && p.$$('.pcard .nm').map(e => e.textContent).join() !== first, 'rerolled roster');
-      check(p.$('#chips').textContent.includes('Rerolls 2'), 'reroll spent: chip shows 2 left');
+      const names = () => p.$$('.pcard .nm').map(e => e.textContent);
+      const first = names(), gen = p.$('#reel .g').textContent;
+      p.click(p.$('#reroll-mons'));
+      await p.until(() => p.$$('.pcard').length && names().join() !== first.join(), 'Pokémon reroll');
+      check(p.$('#reel .g').textContent === gen && !names().some(n => first.includes(n)), `a Pokémon reroll keeps Gen ${gen} and shows ${names().length} new Pokémon`);
+      check(p.$('#reroll-gen').textContent.includes('1 left') && p.$('#reroll-mons').textContent.includes('1 left'), `Pokémon reroll spent: buttons show 1 and 1 left (${p.$('#reroll-mons').textContent})`);
+      const second = names();
+      p.click(p.$('#reroll-gen'));
+      await p.until(() => p.$$('.pcard').length && names().join() !== second.join(), 'generation reroll');
+      check(p.$('#reroll-gen').disabled && !p.$('#reroll-mons').disabled, 'generation reroll spent: its button is disabled, the Pokémon reroll is not');
     }
     p.click(p.$('.pcard .pick-pos button:not([disabled])'));
     await p.until(() => p.$$('.slot.filled').length === before + 1 || p.$('.matrix'), 'pick to land');
@@ -46,7 +52,7 @@ async function draftRounds(p, n, { reroll } = {}) {
     const dlg = p0.$('#help');
     const txt = dlg.textContent;
     check(dlg.open || dlg.hasAttribute('open'), 'How to play opens the guide');
-    check(['Draft', 'Positions', 'Playoffs', 'Ranked daily', 'Apex', 'Fortress', 'best of 7', '3 rerolls'].every(t => txt.includes(t)), 'the guide covers draft, positions, playoffs, ranked and every ability');
+    check(['Draft', 'Positions', 'Playoffs', 'Ranked daily', 'Apex', 'Fortress', 'best of 7', 'generation reroll', 'Pokémon rerolls'].every(t => txt.includes(t)), 'the guide covers draft, positions, playoffs, ranked and every ability');
     p0.click(p0.$('#help-close'));
     check(!(dlg.open || dlg.hasAttribute('open')), 'Close shuts the guide');
     check(!p0.errors.length, `no script errors on the home screen or guide (${p0.errors.join('; ')})`);
