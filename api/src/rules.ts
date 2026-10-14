@@ -21,8 +21,12 @@ const W: Record<Pos, Partial<Record<Stat, number>>> = {
   C:  { def: .22, hp: .22, atk: .16, spd: .10, size: .30 },
 };
 
-export const sizeScore = (m: Mon) =>
+export const sizeScore = (m: Pick<Mon, 'h'>) =>
   Math.max(0, Math.min(100, 50 + 35 * Math.log2(Math.max(m.h, 1) / 10 / 1.5)));
+// "Too big is clumsy" (see src/game.html): past 10 feet, each doubling of height costs size points, none at C.
+const TEN_FT = 30.48; // decimeters, the unit of m.h
+const CLUMSY: Record<Pos, number> = { PG: 35, SG: 30, SF: 20, PF: 10, C: 0 };
+const sizeAt = (m: Mon, p: Pos) => Math.max(0, sizeScore(m) - CLUMSY[p] * Math.log2(Math.max(1, m.h / TEN_FT)));
 
 /** Legendary abilities, one per legendary by its main type. */
 export type Ability = 'apex' | 'pressure' | 'weather' | 'fortress' | 'captain';
@@ -38,7 +42,7 @@ export const abilityOf = (m: Mon): Ability | null => (m.leg ? ABILITY_OF_TYPE[m.
 export function rating(m: Mon, p: Pos): number {
   let r = 0;
   for (const [k, w] of Object.entries(W[p]) as [Stat, number][]) {
-    r += w * (k === 'size' ? sizeScore(m) : Math.min(m[k], 160) / 160 * 100);
+    r += w * (k === 'size' ? sizeAt(m, p) : Math.min(m[k], 160) / 160 * 100);
   }
   const base = Math.max(40, Math.min(99, Math.round(29 + 0.82 * r)));
   return abilityOf(m) === 'apex' ? Math.max(base, 95) : base; // Apex: at least 95 everywhere

@@ -91,6 +91,9 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('#go'));
   await p.until(() => p.$('.ladder'), 'playoffs');
   check(p.$('.side h3').textContent === teamName, `the playoffs show your team name (${p.$('.side h3').textContent})`);
+  check(/Size\/speed [+-]?\d/.test(p.$('.side .meta').textContent) && p.$$('.mu > div').length === 5, `the playoffs show each team's size/speed edge (${p.$('.side .meta').textContent})`);
+  const duels = p.w.eval(`(() => { const L = S.lineup, O = S.opp.lineup; return L.map((m, i) => { const a = duel(m, O[i], i).net, b = duel(O[i], m, i).net; return Math.abs(a + b) < 1e-9 ? 'ok' : 'asym'; }).join(','); })()`);
+  check(duels === 'ok,ok,ok,ok,ok', `each height/speed duel is the same matchup seen from both sides (${duels})`);
   const mon = p.$('.side [data-mon]');
   p.click(mon);
   check(!p.$('.moncard').hidden && p.$('.moncard').textContent.includes('Speed') && p.$('.moncard').textContent.includes('PG'), 'tapping a Pokémon opens its profile card with stats and position ratings');

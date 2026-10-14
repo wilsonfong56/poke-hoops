@@ -321,10 +321,10 @@ const GENS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const REGION = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const TYPE_COLOR = { normal: '#9a9a78', fire: '#e0702b', water: '#4f7fe0', electric: '#d6aa12', grass: '#5ea83a', ice: '#5fb8b8', fighting: '#b0322a', poison: '#94409a', ground: '#c49a48', flying: '#8a78dc', psychic: '#e8507c', bug: '#8e9c1c', rock: '#a8902e', ghost: '#634e8a', dragon: '#6034e8', dark: '#634e40', steel: '#8a8aa8', fairy: '#d0709a' };
 const ROUNDS = [
-  { key: 'Play-In', bo: 1, target: 74 },
-  { key: 'Quarterfinal', bo: 3, target: 78 },
-  { key: 'Semifinal', bo: 5, target: 81 },
-  { key: 'Final', bo: 7, target: 84 },
+  { key: 'Play-In', bo: 1, target: 75 },
+  { key: 'Quarterfinal', bo: 3, target: 79 },
+  { key: 'Semifinal', bo: 5, target: 82 },
+  { key: 'Final', bo: 7, target: 85 },
 ];
 const PICKS_PER_SPIN = 6;
 /* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
@@ -339,9 +339,15 @@ const W = {
   C:  { def: .22, hp: .22, atk: .16, spd: .10, size: .30 },
 };
 const sizeScore = m => Math.max(0, Math.min(100, 50 + 35 * Math.log2(Math.max(m.h, 1) / 10 / 1.5)));
+/* "Too big is clumsy": height helps a rating up to 10 feet; past that, each doubling of height takes size points
+   away, most at the guard spots and not at all at center, so giants end up as posts, not wings. Speed is never changed.
+   Mirrored in api/src/rules.ts. */
+const TEN_FT = 30.48; // decimeters, the unit of m.h
+const CLUMSY = { PG: 35, SG: 30, SF: 20, PF: 10, C: 0 }; // size points lost per doubling past 10 feet
+const sizeAt = (m, p) => Math.max(0, sizeScore(m) - CLUMSY[p] * Math.log2(Math.max(1, m.h / TEN_FT)));
 function rating(m, p) {
   let r = 0;
-  for (const [k, w] of Object.entries(W[p])) r += w * (k === 'size' ? sizeScore(m) : Math.min(m[k], 160) / 160 * 100);
+  for (const [k, w] of Object.entries(W[p])) r += w * (k === 'size' ? sizeAt(m, p) : Math.min(m[k], 160) / 160 * 100);
   return Math.max(40, Math.min(99, Math.round(29 + 0.82 * r)));
 }
 /* ---------- legendary abilities: one per legendary, by its main type (the server scores these too: api/src/rules.ts) ---------- */
@@ -759,13 +765,33 @@ function makeOpp(round) {
 const hasFortress = T => T.some(m => abilityOf(m) === 'fortress');
 /* a team with Fortress takes no type disadvantage, in either direction of the matchup */
 const fortEdge = (e, L, other) => (hasFortress(L) && e < 0) || (hasFortress(other) && e > 0) ? 0 : e;
+/* Height vs speed at each position (playoff games only; the ranked score has no opponent). The size edge counts
+   height only up to 10 feet, and matters most in the post; the quickness edge matters most on the perimeter, and a
+   quicker player gains extra for each doubling of a giant's height past 10 feet ("too big is clumsy"). */
+const DUEL_SIZE = [.25, .5, .75, 1, 1], DUEL_QUICK = [1, 1, .75, .5, .25]; // by position, PG to C
+const DUEL_SCALE = .6; // measured 2026-10-14: so height and speed move games about half as much as type matchups
+function duel(a, b, j) {
+  const size = Math.max(-2, Math.min(2, Math.log2(Math.min(a.h, TEN_FT) / Math.min(b.h, TEN_FT)))) * DUEL_SIZE[j];
+  const over = m => Math.log2(Math.max(1, m.h / TEN_FT));
+  let q = (a.spe - b.spe) / 50;
+  if (q > 0) q += over(b) / 2; else if (q < 0) q -= over(a) / 2;
+  const quick = Math.max(-2, Math.min(2, q)) * DUEL_QUICK[j];
+  return { size, quick, net: Math.max(-2, Math.min(2, size + quick)) };
+}
+/* the matchup list's label for a duel, or '' when it's close */
+function duelLabel(d) {
+  if (Math.abs(d.net) < .5) return '';
+  const bySize = Math.abs(d.size) >= Math.abs(d.quick);
+  return d.net > 0 ? (bySize ? 'Size edge' : 'Too quick') : (bySize ? 'Outsized' : 'Too slow');
+}
 function power(L, other) {
   const e = L.reduce((a, m, i) => a + fortEdge(edge(m, other[i]), L, other), 0);
-  return { power: teamPower(L), edge: Math.round(e * 0.8 * 10) / 10 };
+  const h = L.reduce((a, m, i) => a + duel(m, other[i], i).net, 0);
+  return { power: teamPower(L), edge: Math.round(e * 0.8 * 10) / 10, duel: Math.round(h * DUEL_SCALE * 10) / 10 };
 }
 function playGame(mine, theirs) {
   const a = power(mine, theirs), b = power(theirs, mine);
-  const d = (a.power + a.edge) - (b.power + b.edge);
+  const d = (a.power + a.edge + a.duel) - (b.power + b.edge + b.duel);
   const pWin = 1 / (1 + Math.exp(-d / 3.2));
   const win = rng() < pWin;
   const pace = 100 + gauss() * 5;
@@ -812,11 +838,16 @@ function bracket() {
     ${ladderHtml()}
     <div class="phase-head"><h2>${R.key}</h2><span class="note">Best of ${R.bo} · first to ${need}</span></div>
     <div class="vs">
-      ${sideHtml(S.teamName || 'Your team', me, `OVR ${pa.power} · Types ${fmt(pa.edge)}`)}
+      ${sideHtml(S.teamName || 'Your team', me, `OVR ${pa.power} · Types ${fmt(pa.edge)} · Size/speed ${fmt(pa.duel)}`)}
       <div class="vsmark">vs</div>
-      ${sideHtml(O.name, O.lineup, `OVR ${pb.power} · Types ${fmt(pb.edge)}`)}
+      ${sideHtml(O.name, O.lineup, `OVR ${pb.power} · Types ${fmt(pb.edge)} · Size/speed ${fmt(pb.duel)}`)}
     </div>
-    <div class="mu">${me.map((m, i) => { const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup); const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even'; return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e ${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span></div>`; }).join('')}</div>
+    <div class="mu">${me.map((m, i) => {
+      const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup);
+      const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even';
+      const d = duel(m, O.lineup[i], i), dl = duelLabel(d);
+      return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e"><span class="${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span>${dl ? ` · <span class="${d.net > 0 ? 'plus' : 'minus'}">${dl}</span>` : ''}</span></div>`;
+    }).join('')}</div>
     <div class="games" id="games">${O.games.filter(g => !(live && g === live && !live.revealed)).map((g, i) => gameHtml(g, i)).join('')}</div>
     ${live ? pbpHtml(live, live.revealed) : ''}
     <div class="row">
@@ -864,10 +895,18 @@ function playByPlay(g, me, opp, usName, themName) {
   // the taller center wins the opening tip
   const tipUs = me[4].h >= opp[4].h;
   plays.push([side(tipUs), `${(tipUs ? me : opp)[4].name} wins the opening tip`]);
-  // the biggest type edge on the floor, or a hot start from a top scorer
-  let bi = -1, be = 0;
-  me.forEach((m, i) => { const e = fortEdge(edge(m, opp[i]), me, opp); if (Math.abs(e) > Math.abs(be)) { bi = i; be = e; } });
-  if (bi >= 0) plays.push(be > 0 ? ['us', `${me[bi].name} has ${opp[bi].name}'s number at ${POS[bi]}`] : ['them', `${opp[bi].name} has ${me[bi].name}'s number at ${POS[bi]}`]);
+  // the biggest type edge or height/speed mismatch on the floor (compared at the weight each has in the game),
+  // or a hot start from a top scorer
+  let bi = -1, be = 0, di = -1, dd = null;
+  me.forEach((m, i) => {
+    const e = fortEdge(edge(m, opp[i]), me, opp); if (Math.abs(e) > Math.abs(be)) { bi = i; be = e; }
+    const d = duel(m, opp[i], i); if (duelLabel(d) && (!dd || Math.abs(d.net) > Math.abs(dd.net))) { di = i; dd = d; }
+  });
+  if (dd && Math.abs(dd.net) * DUEL_SCALE > Math.abs(be) * .8) {
+    const ours = dd.net > 0, [w, l] = ours ? [me[di], opp[di]] : [opp[di], me[di]];
+    const bySize = Math.abs(dd.size) >= Math.abs(dd.quick);
+    plays.push([side(ours), bySize ? (di >= 3 ? `${w.name} backs ${l.name} down in the post` : `${w.name} shoots right over ${l.name}`) : `${w.name} blows by ${l.name} off the dribble`]);
+  } else if (bi >= 0) plays.push(be > 0 ? ['us', `${me[bi].name} has ${opp[bi].name}'s number at ${POS[bi]}`] : ['them', `${opp[bi].name} has ${me[bi].name}'s number at ${POS[bi]}`]);
   else { const ours = rng() < .5, s1 = star(ours ? g.box : g.oppBox, ours ? me : opp); plays.push([side(ours), `${s1.m.name} opens with ${Math.max(4, Math.round(s1.pts / 3))} quick points`]); }
   // halftime: in a close game the loser sometimes led, which makes the winner's night a comeback
   const margin = Math.abs(g.us - g.them), comeback = margin <= 12 && rng() < .35;
@@ -1061,6 +1100,7 @@ function openHelp() {
     <tr><td>PF</td><td>Attack and size, then Defense and HP</td></tr>
     <tr><td>C</td><td>Size, HP and Defense</td></tr>
   </table>
+  <p><b>Too big is clumsy:</b> height helps a rating up to 10 feet. Past that, every doubling of height costs size points: most at PG, less at SG, SF and PF, and none at C. Giants make great centers and poor guards.</p>
   <p>A Pokémon stays at the position you drafted it at, so think ahead: taking a great center in round 1 means every later big has to play somewhere else.</p>
   <p><b>Chemistry</b> adds or takes away points, and the harder something is to pull off, the more it's worth:</p>
   <ul>
@@ -1071,7 +1111,7 @@ function openHelp() {
   </ul>
   <p>Your team's <b>OVR</b> is its <b>Ratings</b> (the average of each Pokémon's rating at its position) plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
   <h3>3 · Playoffs</h3>
-  <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. Higher OVR and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
+  <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. Height and Speed duel too: the taller player gets a <b>size edge</b> (up to 10 feet of height counts, and it matters most at PF and C), and the quicker one gets a <b>quickness edge</b> (it matters most at PG and SG, and grows against anyone taller than 10 feet). Size and speed count about half as much as types. Higher OVR, more type edges and more size or quickness edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
   <h3>Ranked daily</h3>
   <ul>
     <li>One run a day, resetting at midnight UTC. Your team's OVR when you start the playoffs is your score.</li>
