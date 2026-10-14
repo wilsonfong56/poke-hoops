@@ -1,11 +1,14 @@
 name: CI
 # Runs scripts/ci.sh (typecheck, production build, scoring parity, cheat + UI tests against a local site + API,
-# dependency audit) on every push to dev/main and on every pull request into dev or main.
+# dependency audit) on every push to dev/main and on every pull request into dev or main. The engineer and QA
+# workflows start it by hand (workflow_dispatch) on their branches, because pushes and PRs they make with the
+# workflow token don't trigger other workflows.
 on:
   push:
     branches: [dev, main]
   pull_request:
     branches: [dev, main]
+  workflow_dispatch:
 
 permissions:
   contents: read

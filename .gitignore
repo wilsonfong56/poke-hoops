@@ -7,3 +7,5 @@ dist/
 .dev.vars
 site/src/headers.json
 tools/shots/
+# output the agent workflows hand from one job to the next
+agent-out/

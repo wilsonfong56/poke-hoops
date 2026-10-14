@@ -6,10 +6,15 @@ Wilson is the sole founder. Four AI agents work like a small product team, plus 
 |---|---|---|---|
 | Founder (Wilson) | (this page) | Everything | |
 | Product lead | [product-lead.md](product-lead.md) | GitHub issues | Code, production |
-| Engineer | [engineer.md](engineer.md) | Branches and PRs into `dev`, staging | `main`, production, secrets |
-| QA and release | [qa-release.md](qa-release.md) | PR comments, merging PRs into `dev`, staging test data | Code, merging into `main` |
+| Engineer | [engineer.md](engineer.md), run by `.github/workflows/engineer.yml` | Branches and PRs into `dev`, staging | `main`, production, secrets |
+| QA and release | [qa-release.md](qa-release.md), run by `.github/workflows/qa.yml` | PR comments, merging PRs into `dev`, staging test data | Code, merging into `main` |
 | Growth | [growth.md](growth.md) | Drafts for Wilson | Posting anything public |
 | On-call | `monitor/` Worker + `.github/workflows/incident-fixer.yml` (see `DEPLOY.md`) | Fix PRs into `dev` when the site is down | Same as the engineer |
+
+## Where each agent runs
+
+- **Product lead and growth:** Grok desktop bots, with no credentials (they draft and read public pages; Wilson pastes in stats and files issues).
+- **Engineer and QA:** GitHub Actions workflows running Claude, because the Grok bot computer can't hold a credential for one bot alone. Label an issue `ready` and the rest happens on its own up to `ready-to-ship`. The Grok "Engineer" and "QA" bots are unused. How it works and what it can't do: `DEPLOY.md`, "Engineer and QA workflows".
 
 ## Rules every agent follows
 

@@ -1,12 +1,12 @@
 """Screenshots every screen of the game at phone size in headless Chrome, so layout can be checked by eye.
-Usage: python3 build.py && python3 tools/phone_shots.py [out_dir] [--light]   (macOS, Google Chrome installed)
+Usage: python3 build.py && python3 tools/phone_shots.py [out_dir] [--light]   (Google Chrome installed; CHROME=<path> on Linux)
 Each screen is the real built page with a small script appended that puts the game in that state."""
 import http.server, os, socketserver, subprocess, sys, tempfile, threading
 
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(here, 'tools', 'shots'))
 theme = 'light' if '--light' in sys.argv else 'dark'
-CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+CHROME = os.environ.get('CHROME', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 W, H = 390, 844  # iPhone 14/15
 
 base = open(os.path.join(here, 'dist', 'index.html'), encoding='utf-8').read()
@@ -57,7 +57,7 @@ for name in screens:
     open(os.path.join(site, f'frame-{name}.html'), 'w').write(
         f'<!doctype html><body style="margin:0"><iframe src="{name}.html" width="{W}" height="{H}" style="border:0;display:block"></iframe>')
     png = os.path.join(out, f'{name}.png')
-    subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', f'--window-size=600,{H}',
+    subprocess.run([CHROME, '--headless=new', '--disable-gpu', *(['--no-sandbox'] if sys.platform == 'linux' else []), '--hide-scrollbars', f'--window-size=600,{H}',
                     '--force-device-scale-factor=2', '--virtual-time-budget=4000', f'--screenshot={png}',
                     f'http://127.0.0.1:{port}/frame-{name}.html'], check=True, capture_output=True)
     Image.open(png).crop((0, 0, W * 2, H * 2)).save(png)
