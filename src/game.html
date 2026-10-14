@@ -128,7 +128,7 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 
 .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
 .pcard { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; align-content: start; transition: border-color .12s, transform .12s; min-width: 0 }
-.pcard:hover { border-color: var(--jersey); transform: translateY(-2px) }
+.pcard:hover { border-color: var(--jersey) }
 .pcard .top2 { display: flex; justify-content: space-between; align-items: start; gap: 6px }
 .pcard img { width: 72px; height: 72px; margin: -4px 0 -4px -4px }
 .ovr { font-family: var(--display); font-size: 26px; line-height: 1; text-align: right; font-variant-numeric: tabular-nums }
@@ -139,6 +139,14 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 .type { font-family: var(--cond); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / .25) }
 .pos { font-family: var(--cond); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
 .pos b { color: var(--ink) }
+/* draft card: one button per position; taking a position picks the Pokémon */
+.pick-pos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; text-align: center }
+.pick-pos button { border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); padding: 3px 0; min-width: 0; font-variant-numeric: tabular-nums }
+.pick-pos button span { display: block; font-family: var(--cond); font-size: 10px; letter-spacing: .08em; color: var(--muted) }
+.pick-pos button b { font-family: var(--display); font-size: 15px }
+.pick-pos button:hover:not(:disabled) { border-color: var(--jersey); background: color-mix(in srgb, var(--jersey) 12%, var(--paper)) }
+.pick-pos button.fit { border-color: var(--jersey) }
+.pick-pos button:disabled { opacity: .35; cursor: not-allowed }
 
 /* role assignment matrix */
 .matrix-wrap { overflow-x: auto; border: 2px solid var(--line); border-radius: 10px; background: var(--card) }
@@ -148,8 +156,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .matrix th { font-family: var(--cond); font-size: 13px; letter-spacing: .12em; color: var(--muted) }
 .matrix td.who { text-align: left; display: flex; align-items: center; gap: 6px; font-family: var(--cond); font-weight: 700; font-size: 16px; min-width: 150px }
 .matrix td.who img { width: 44px; height: 44px }
-.cell { width: 100%; min-width: 52px; padding: 8px 4px; border-radius: 6px; border: 2px solid transparent; background: transparent; font-family: var(--cond); font-weight: 700; font-size: 18px }
-.cell:hover { border-color: var(--line) }
+.cell { display: block; min-width: 52px; padding: 8px 4px; border-radius: 6px; border: 2px solid transparent; font-family: var(--cond); font-weight: 700; font-size: 18px }
 .cell.on { background: var(--jersey); color: var(--jersey-ink); border-color: var(--gold) }
 .teambar { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: var(--ink); color: var(--paper); border-radius: 10px; padding: 12px 16px }
 .teambar .k { font-family: var(--cond); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .75 }
@@ -187,6 +194,15 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .game .gn { font-family: var(--cond); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
 .game .sc { font-family: var(--display); font-size: 22px; font-variant-numeric: tabular-nums; text-align: right }
 .game .gl { font-size: 13px; color: var(--muted); min-width: 0 }
+/* play-by-play for a game played with Tip off */
+.pbp { display: grid; gap: 8px }
+.play { background: var(--card); border: 1.5px solid var(--line); border-left-width: 5px; border-radius: 8px; padding: 10px 14px; text-align: center; font-size: 15px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s }
+.play.show { opacity: 1; transform: none }
+.play.us { border-color: var(--win); background: color-mix(in srgb, var(--win) 10%, var(--card)) }
+.play.them { border-color: var(--loss); background: color-mix(in srgb, var(--loss) 10%, var(--card)) }
+.pbp-final { font-family: var(--cond); font-weight: 800; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; text-align: center; opacity: 0; transition: opacity .3s }
+.pbp-final.show { opacity: 1 }
+.pbp-final.w { color: var(--win) } .pbp-final.l { color: var(--loss) }
 @keyframes drop { from { opacity: .3; transform: translateY(-6px) } }
 @media (prefers-reduced-motion: reduce) { .game, .reel.spinning .g { animation: none } .pcard, .btn { transition: none } }
 .banner { text-align: center; padding: 20px 12px; border-radius: 12px; background: var(--ink); color: var(--paper); display: grid; gap: 6px; box-shadow: inset 0 0 0 3px var(--gold) }
@@ -230,7 +246,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .mc-sub { color: var(--muted); font-size: 12px; margin-bottom: 4px }
 .mc-pos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center }
 .mc-pos div { border: 1.5px solid var(--line); border-radius: 6px; padding: 3px 0 }
-.mc-pos div.best { border-color: var(--jersey); background: color-mix(in srgb, var(--jersey) 12%, transparent) }
+.mc-pos div.on { border-color: var(--jersey); background: color-mix(in srgb, var(--jersey) 12%, transparent) }
 .mc-pos span { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .1em; color: var(--muted) }
 .mc-pos b { font-family: var(--display); font-size: 16px }
 .mc-stats { display: grid; gap: 3px }
@@ -461,20 +477,22 @@ let S = null;
 const app = document.getElementById('app');
 const img = (m, cls = 'sprite') => `<img class="${cls}" src="${SPRITES[m.id]}" alt="${m.name}" width="96" height="96">`;
 /* a Pokémon that opens its profile card on hover or tap */
-const monBtn = (m, label = '') => `<button class="monbtn" type="button" data-mon="${m.id}" aria-label="${m.name}: show profile">${img(m)}${label ? `<span>${label}</span>` : ''}</button>`;
+const monBtn = (m, label = '', pos = '') => `<button class="monbtn" type="button" data-mon="${m.id}"${pos ? ` data-pos="${pos}"` : ''} aria-label="${m.name}: show profile">${img(m)}${label ? `<span>${label}</span>` : ''}</button>`;
 const typeTags = m => `<div class="types">${m.types.map(t => `<span class="type" style="background:${TYPE_COLOR[t]}">${t}</span>`).join('')}</div>`;
 const fmt = v => (v > 0 ? '+' : '') + v;
 
 async function newGame(ranked) {
-  S = { ranked: null, phase: 'draft', picks: [], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
+  S = { ranked: null, phase: 'draft', slots: [null, null, null, null, null], rerolls: REROLLS, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
   let note = '';
   if (ranked) {
     try {
       const r = await api('/api/runs', {});
       S.ranked = { runId: r.runId, day: r.day };
-      S.picks = r.picks.map(id => BY_ID[id]);
+      r.picks.forEach((id, k) => { const j = POS.indexOf(r.positions?.[k]); if (j >= 0) S.slots[j] = BY_ID[id]; });
+      // runs started before positions were picked in the draft: put those picks in their best open slot
+      r.picks.forEach((id, k) => { if (!POS.includes(r.positions?.[k])) { const m = BY_ID[id], open = POS.map((p, j) => j).filter(j => !S.slots[j]); S.slots[open.reduce((a, j) => m.r[POS[j]] > m.r[POS[a]] ? j : a)] = m; } });
       S.rerolls = r.rerollsLeft;
-      if (S.picks.length === 5) { S.phase = 'roles'; S.lineup = bestAssign(S.picks); }
+      if (picked().length === 5) { S.phase = 'roles'; S.lineup = S.slots.slice(); }
       if (r.resumed) note = 'Picking up your ranked run where you left off.';
     } catch (e) {
       if (e.status === 409) { store.set('daily', utcDay()); S = { phase: 'board' }; render(); say(e.message); return; }
@@ -509,7 +527,7 @@ function home() {
     <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('')}</div>
     <span class="eyebrow">Nine generations · one starting five</span>
     <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
-    <p>Spin a generation, pick one Pokémon from it, and do that five times. Put each one at the position their stats fit, then take your team through four playoff series against random opponents that get stronger every round.</p>
+    <p>Spin a generation, then draft one Pokémon from it at an open position. Do that five times, then take your team through four playoff series against random opponents that get stronger every round.</p>
     <div class="row">
       <button class="btn" id="play" type="button">Play</button>
       <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
@@ -518,7 +536,7 @@ function home() {
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's Power is your score on the leaderboard.</p>
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS} rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
-      <div class="step"><b>2 · Set positions</b><span>Speed and Sp. Atk make guards. Size, HP and Defense make bigs.</span></div>
+      <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
       <div class="step"><b>3 · Make the run</b><span>Play-In, then best-of-3, best-of-5 and best-of-7. Type matchups count.</span></div>
     </div>
     <div class="statline">
@@ -534,21 +552,27 @@ function home() {
 }
 
 /* ---------- draft ---------- */
-function slotsHtml(list, labels) {
-  return `<div class="slots">${[0, 1, 2, 3, 4].map(i => {
-    const m = list[i];
-    return m ? `<div class="slot filled">${img(m)}<span class="nm">${m.name}</span>${labels ? `<span>${labels[i]}</span>` : ''}</div>`
-      : `<div class="slot">Pick ${i + 1}</div>`;
+const picked = () => S.slots.filter(Boolean);
+function slotsHtml(slots) {
+  return `<div class="slots">${POS.map((p, i) => {
+    const m = slots[i];
+    return m ? `<div class="slot filled">${img(m)}<span class="nm">${m.name}</span><span>${p} ${m.r[p]}</span></div>`
+      : `<div class="slot">${p}<br>open</div>`;
   }).join('')}</div>`;
 }
-function topPos(m) { return POS.slice().sort((a, b) => m.r[b] - m.r[a]).slice(0, 2); }
+/* one button per position on a draft card; filled positions are disabled, the best open one is outlined */
+function pickPosHtml(m, i) {
+  const open = POS.filter((p, j) => !S.slots[j]);
+  const top = open.reduce((a, p) => (m.r[p] > m.r[a] ? p : a), open[0]);
+  return `<div class="pick-pos">${POS.map((p, j) => `<button type="button" class="${p === top ? 'fit' : ''}" data-i="${i}" data-p="${j}" ${S.slots[j] ? 'disabled' : ''} aria-label="Draft ${m.name} at ${POS_NAME[p]}, rating ${m.r[p]}"><span>${p}</span><b>${m.r[p]}</b></button>`).join('')}</div>`;
+}
 function draft() {
-  const n = S.picks.length;
+  const n = picked().length;
   const sp = S.spin;
   app.innerHTML = `
   <section class="phase">
-    <div class="phase-head"><h2>Round ${n + 1} of 5</h2><span class="note">Your picks so far</span></div>
-    ${slotsHtml(S.picks)}
+    <div class="phase-head"><h2>Round ${n + 1} of 5</h2><span class="note">Tap a rating to draft that Pokémon at that position</span></div>
+    ${slotsHtml(S.slots)}
     <div class="spinner">
       <div class="reel" id="reel"><div><div class="g">${sp ? sp.gen : '?'}</div><div class="r">${sp ? REGION[GENS.indexOf(sp.gen)] : 'Gen'}</div></div></div>
       <div style="display:grid;gap:8px">
@@ -560,13 +584,14 @@ function draft() {
       </div>
     </div>
     ${sp ? `<div class="roster">${S.roster.map((m, i) => `
-      <button class="pcard ${m.leg ? 'leg' : ''}" data-i="${i}" type="button">
+      <div class="pcard ${m.leg ? 'leg' : ''}">
         <div class="top2">${img(m)}<div class="ovr">${m.best}<small>OVR</small></div></div>
         <div class="nm">${m.name}</div>
         ${typeTags(m)}
-        <div class="pos">${topPos(m).map(p => `${p} <b>${m.r[p]}</b>`).join(' · ')} · ${heightTxt(m)}</div>
+        <div class="pos">${heightTxt(m)}</div>
         ${abilityLine(m)}
-      </button>`).join('')}</div>` : ''}
+        ${pickPosHtml(m, i)}
+      </div>`).join('')}</div>` : ''}
   </section>`;
   const lock = () => app.querySelectorAll('button').forEach(b => b.disabled = true);
   /* prev = the roster being rerolled away (null for a fresh spin); restored if the server call fails */
@@ -584,7 +609,7 @@ function draft() {
         next = { spin: { gen: GENS[d.gen - 1], id: d.spinId }, roster: d.offered.map(id => BY_ID[id]), rerolls: d.rerollsLeft };
       } else {
         const gi = Math.floor(rng() * 9);
-        next = { spin: { gen: GENS[gi] }, roster: sample(MONS.filter(m => m.gen === gi + 1), PICKS_PER_SPIN, new Set(S.picks.map(m => m.id))), rerolls: S.rerolls - (prev ? 1 : 0) };
+        next = { spin: { gen: GENS[gi] }, roster: sample(MONS.filter(m => m.gen === gi + 1), PICKS_PER_SPIN, new Set(picked().map(m => m.id))), rerolls: S.rerolls - (prev ? 1 : 0) };
       }
     } catch (e) {
       clearInterval(iv);
@@ -597,15 +622,15 @@ function draft() {
   };
   const s = app.querySelector('#spin'); if (s) s.onclick = () => doSpin(null);
   const r = app.querySelector('#reroll'); if (r) r.onclick = () => { const prev = { spin: S.spin, roster: S.roster }; S.spin = null; S.roster = []; draft(); doSpin(prev); };
-  app.querySelectorAll('.pcard').forEach(b => b.onclick = async () => {
-    const m = S.roster[+b.dataset.i];
+  app.querySelectorAll('.pick-pos button').forEach(b => b.onclick = async () => {
+    const m = S.roster[+b.dataset.i], j = +b.dataset.p;
     if (S.ranked) {
       lock();
-      try { await api(`/api/runs/${S.ranked.runId}/pick`, { pokemonId: m.id }); }
+      try { await api(`/api/runs/${S.ranked.runId}/pick`, { pokemonId: m.id, position: POS[j] }); }
       catch (e) { draft(); say(e.message); return; }
     }
-    S.picks.push(m); S.spin = null; S.roster = [];
-    if (S.picks.length === 5) { S.phase = 'roles'; S.lineup = bestAssign(S.picks); }
+    S.slots[j] = m; S.spin = null; S.roster = [];
+    if (picked().length === 5) { S.phase = 'roles'; S.lineup = S.slots.slice(); }
     render();
   });
 }
@@ -616,11 +641,11 @@ function roles() {
   const optimal = teamOvr(bestAssign(L));
   app.innerHTML = `
   <section class="phase">
-    <div class="phase-head"><h2>Set your starting five</h2><span class="note">Tap a rating to move a Pokémon to that position</span></div>
+    <div class="phase-head"><h2>Your starting five</h2><span class="note">Positions are set in the draft</span></div>
     <div class="matrix-wrap"><table class="matrix">
       <thead><tr><th style="text-align:left">Player</th>${POS.map(p => `<th title="${POS_NAME[p]}">${p}</th>`).join('')}</tr></thead>
       <tbody>${L.map((m, i) => `<tr><td class="who">${img(m)}<span>${m.name}<br><span class="note">${m.types.join(' / ')} · ${heightTxt(m)}${abilityOf(m) ? ` · ★ ${ABILITY[abilityOf(m)].name}` : ''}</span></span></td>
-        ${POS.map((p, j) => `<td><button class="cell ${i === j ? 'on' : ''}" data-m="${i}" data-p="${j}" type="button" aria-label="${m.name} at ${POS_NAME[p]}">${m.r[p]}</button></td>`).join('')}</tr>`).join('')}
+        ${POS.map((p, j) => `<td><span class="cell ${i === j ? 'on' : ''}">${m.r[p]}</span></td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
     <div class="teambar">
       <div><div class="k">Team OVR</div><div class="v">${ov}</div></div>
@@ -630,19 +655,14 @@ function roles() {
     </div>
     <div class="chem"><ul>${ch.items.length ? ch.items.map(([v, t]) => `<li><span class="${v > 0 ? 'plus' : 'minus'}">${fmt(v)}</span> ${t}</li>`).join('') : '<li>No chemistry bonuses or penalties.</li>'}</ul>
       ${ab.items.length ? `<ul>${ab.items.map(([m, t]) => `<li><span class="abil"><b>★ ${m.name} · ${ABILITY[abilityOf(m)].name}</b></span> ${t}</li>`).join('')}</ul>` : ''}
-      ${ov < optimal ? `<span class="note">Best possible arrangement is ${optimal} OVR.</span>` : ''}</div>
+      ${ov < optimal ? `<span class="note">The best arrangement of these five would have been ${optimal} OVR.</span>` : ''}</div>
     <label class="tname" for="team-name"><span>Team name (optional)</span>
       <input id="team-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(autoTeamName(L))}" value="${esc(S.teamName ?? store.get('teamName', ''))}"></label>
     ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup and name. Its Power is your score on today\'s leaderboard.</p>' : ''}
-    <div class="row"><button class="btn ghost small" id="auto" type="button">Auto-assign</button><button class="btn" id="go" type="button">Start the playoffs</button></div>
+    <div class="row"><button class="btn" id="go" type="button">Start the playoffs</button></div>
   </section>`;
-  app.querySelectorAll('.cell').forEach(b => b.onclick = () => {
-    const mi = +b.dataset.m, pj = +b.dataset.p;
-    [L[mi], L[pj]] = [L[pj], L[mi]]; roles();
-  });
   const nameInput = app.querySelector('#team-name');
   nameInput.oninput = () => { S.teamName = nameInput.value; };
-  app.querySelector('#auto').onclick = () => { S.lineup = bestAssign(L); roles(); };
   app.querySelector('#go').onclick = async e => {
     const typed = nameInput.value.replace(/\s+/g, ' ').trim();
     if (typed && !(typed.length <= 24 && TEAM_NAME_RE.test(typed))) { say('Team names can be up to 24 letters, numbers and spaces.'); return; }
@@ -729,7 +749,7 @@ function ladderHtml() {
 }
 function sideHtml(name, L, meta) {
   return `<div class="side"><h3>${esc(name)}</h3><div class="meta">${meta}</div>
-    <div class="five">${L.map((m, i) => `<div>${monBtn(m, `${POS[i]} ${m.r[POS[i]]}`)}</div>`).join('')}</div></div>`;
+    <div class="five">${L.map((m, i) => `<div>${monBtn(m, `${POS[i]} ${m.r[POS[i]]}`, POS[i])}</div>`).join('')}</div></div>`;
 }
 function bracket() {
   const R = ROUNDS[S.round], O = S.opp, me = S.lineup;
@@ -737,6 +757,7 @@ function bracket() {
   const need = Math.ceil(R.bo / 2);
   const w = O.games.filter(g => g.win).length, l = O.games.length - w;
   const over = w === need || l === need;
+  const live = O.games.includes(S.live) ? S.live : null;
   app.innerHTML = `
   <section class="phase">
     ${ladderHtml()}
@@ -747,9 +768,11 @@ function bracket() {
       ${sideHtml(O.name, O.lineup, `Power ${pb.power} · Types ${fmt(pb.edge)}`)}
     </div>
     <div class="mu">${me.map((m, i) => { const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup); const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even'; return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e ${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span></div>`; }).join('')}</div>
-    <div class="games" id="games">${O.games.map((g, i) => gameHtml(g, i)).join('')}</div>
+    <div class="games" id="games">${O.games.filter(g => !(live && g === live && !live.revealed)).map((g, i) => gameHtml(g, i)).join('')}</div>
+    ${live ? pbpHtml(live, live.revealed) : ''}
     <div class="row">
-      ${over ? `<button class="btn" id="next" type="button">${w === need ? (S.round === 3 ? 'Lift the trophy' : 'Next round') : 'See results'}</button>`
+      ${live && !live.revealed ? '<button class="btn ghost small" id="skip" type="button">Skip</button>'
+      : over ? `<button class="btn" id="next" type="button">${w === need ? (S.round === 3 ? 'Lift the trophy' : 'Next round') : 'See results'}</button>`
              : `<button class="btn" id="play1" type="button">${O.games.length ? `Play game ${O.games.length + 1}` : 'Tip off'}</button>
                 <button class="btn ghost small" id="simall" type="button">Sim the series</button>`}
       <span class="note">Series ${w}-${l}</span>
@@ -759,8 +782,21 @@ function bracket() {
     const g = playGame(me, O.lineup); O.games.push(g);
     g.box.forEach(b => { const t = S.stats[b.id] ||= { pts: 0, reb: 0, ast: 0, gp: 0 }; t.pts += b.pts; t.reb += b.reb; t.ast += b.ast; t.gp++; });
   };
-  const btn1 = app.querySelector('#play1'); if (btn1) btn1.onclick = () => { step(); bracket(); };
+  const btn1 = app.querySelector('#play1'); if (btn1) btn1.onclick = () => {
+    step();
+    const g = S.live = O.games[O.games.length - 1];
+    g.plays = playByPlay(g, me, O.lineup, esc(S.teamName || 'Your team'), esc(O.name));
+    g.revealed = false; bracket();
+  };
+  if (live && !live.revealed) {
+    const els = [...app.querySelectorAll('.play, .pbp-final')];
+    const reveal = () => { if (S.live !== live || live.revealed) return; live.revealed = true; bracket(); };
+    app.querySelector('#skip').onclick = reveal;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) reveal();
+    else els.forEach((el, k) => setTimeout(() => { if (S.live === live && !live.revealed) { el.classList.add('show'); if (k === els.length - 1) setTimeout(reveal, 600); } }, 250 + k * 900));
+  }
   const btnA = app.querySelector('#simall'); if (btnA) btnA.onclick = () => {
+    S.live = null;
     while (O.games.filter(g => g.win).length < need && O.games.filter(g => !g.win).length < need) step();
     bracket();
   };
@@ -769,6 +805,37 @@ function bracket() {
     if (w === need && S.round < 3) { S.round++; S.opp = makeOpp(S.round); bracket(); window.scrollTo({ top: 0 }); }
     else finish(w === need);
   };
+}
+/* four moments that tell the story of a finished game; every one is read off the game's own numbers.
+   usName and themName go into HTML, so callers pass them escaped. */
+function playByPlay(g, me, opp, usName, themName) {
+  const side = ours => (ours ? 'us' : 'them'), team = ours => (ours ? usName : themName);
+  const star = (box, L) => { const b = box.slice().sort((x, y) => y.pts - x.pts)[0]; return { m: L.find(m => m.id === b.id), pts: b.pts }; };
+  const plays = [];
+  // the taller center wins the opening tip
+  const tipUs = me[4].h >= opp[4].h;
+  plays.push([side(tipUs), `${(tipUs ? me : opp)[4].name} wins the opening tip`]);
+  // the biggest type edge on the floor, or a hot start from a top scorer
+  let bi = -1, be = 0;
+  me.forEach((m, i) => { const e = fortEdge(edge(m, opp[i]), me, opp); if (Math.abs(e) > Math.abs(be)) { bi = i; be = e; } });
+  if (bi >= 0) plays.push(be > 0 ? ['us', `${me[bi].name} has ${opp[bi].name}'s number at ${POS[bi]}`] : ['them', `${opp[bi].name} has ${me[bi].name}'s number at ${POS[bi]}`]);
+  else { const ours = rng() < .5, s1 = star(ours ? g.box : g.oppBox, ours ? me : opp); plays.push([side(ours), `${s1.m.name} opens with ${Math.max(4, Math.round(s1.pts / 3))} quick points`]); }
+  // halftime: in a close game the loser sometimes led, which makes the winner's night a comeback
+  const margin = Math.abs(g.us - g.them), comeback = margin <= 12 && rng() < .35;
+  const leadUs = comeback ? !g.win : g.win, lead = 2 + Math.floor(rng() * 8);
+  const half = Math.round((g.us + g.them) / 4) + Math.ceil(lead / 2);
+  plays.push([side(leadUs), `${team(leadUs)} lead ${half}–${half - lead} at the half`]);
+  // the fourth quarter, told from the winner's side
+  const w = star(g.win ? g.box : g.oppBox, g.win ? me : opp);
+  plays.push([side(g.win), margin <= 4 ? `${w.m.name} hits the go-ahead shot with ${5 + Math.floor(rng() * 20)} seconds left`
+    : comeback ? `${team(g.win)} complete the comeback behind ${w.m.name}'s ${w.pts} points`
+    : margin >= 15 ? `${team(g.win)} pull away in the fourth`
+    : `${w.m.name} takes over in the fourth with ${w.pts} points`]);
+  return plays;
+}
+function pbpHtml(g, shown) {
+  return `<div class="pbp" aria-live="polite">${g.plays.map(([sd, t]) => `<div class="play ${sd} ${shown ? 'show' : ''}">${t}</div>`).join('')}
+    <div class="pbp-final ${g.win ? 'w' : 'l'} ${shown ? 'show' : ''}">${g.win ? 'Game won' : 'Game lost'} ${g.us}–${g.them}</div></div>`;
 }
 function gameHtml(g, i) {
   const top = g.box.slice().sort((a, b) => b.pts - a.pts)[0];
@@ -805,7 +872,7 @@ function done() {
     ${ladderHtml()}
     <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
     <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${monBtn(r.m)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
+      <tbody>${rows.map(r => `<tr><td>${monBtn(r.m, '', r.pos)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
     <pre class="share" id="share">${esc(share)}</pre>
     <div class="row"><button class="btn ghost small" id="copy" type="button">Copy result</button><button class="btn" id="again" type="button">Play again</button>${S.ranked ? '<button class="btn ghost small" id="toboard" type="button">Leaderboard</button>' : ''}<span class="note" id="copied" aria-live="polite"></span></div>
   </section>`;
@@ -852,7 +919,7 @@ async function board() {
         <div class="lb-rank" aria-label="Rank ${+e.rank}">${+e.rank}</div>
         <div style="min-width:0">
           <div class="lb-name">${esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)))}${isMine(e) ? '<span class="you">You</span>' : ''}</div>
-          <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i])).join('')}</div>
+          <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
         </div>
         <div class="lb-power">${(+e.rating).toFixed(1)}<small>Power</small></div>
       </li>`).join('')}</ol>
@@ -867,12 +934,12 @@ const monCard = document.createElement('div');
 monCard.className = 'moncard'; monCard.hidden = true; monCard.setAttribute('role', 'dialog'); monCard.setAttribute('aria-label', 'Pokémon profile');
 document.body.appendChild(monCard);
 let cardFor = null;
-function cardHtml(m) {
-  const best = POS.reduce((a, p) => (m.r[p] > m.r[a] ? p : a), POS[0]);
+function cardHtml(m, pos) {
+  const on = POS.includes(pos) ? pos : POS.reduce((a, p) => (m.r[p] > m.r[a] ? p : a), POS[0]);
   const ab = ABILITY[abilityOf(m)];
   return `<div class="mc-head">${img(m)}<div><b>${m.name}</b><div class="mc-sub">Gen ${GENS[m.gen - 1]} · ${REGION[m.gen - 1]} · ${heightTxt(m)}</div>${typeTags(m)}</div></div>
     ${ab ? `<div class="abil"><b>★ ${ab.name}</b> · ${ab.text}</div>` : ''}
-    <div class="mc-pos">${POS.map(p => `<div class="${p === best ? 'best' : ''}"><span>${p}</span><b>${m.r[p]}</b></div>`).join('')}</div>
+    <div class="mc-pos">${POS.map(p => `<div class="${p === on ? 'on' : ''}"><span>${p}</span><b>${m.r[p]}</b></div>`).join('')}</div>
     <div class="mc-stats">${STATS.map(([label, k]) => `<div><span>${label}</span><b>${m[k]}</b><i style="width:${Math.min(100, m[k] / 160 * 100).toFixed(0)}%"></i></div>`).join('')}</div>`;
 }
 function showCard(el) {
@@ -880,7 +947,7 @@ function showCard(el) {
   if (!m) return;
   if (cardFor && cardFor !== el) cardFor.setAttribute('aria-expanded', 'false');
   cardFor = el; el.setAttribute('aria-expanded', 'true');
-  monCard.innerHTML = cardHtml(m); monCard.hidden = false;
+  monCard.innerHTML = cardHtml(m, el.dataset.pos); monCard.hidden = false;
   const r = el.getBoundingClientRect(), vw = document.documentElement.clientWidth;
   const x = Math.max(8, Math.min(r.left + r.width / 2 - monCard.offsetWidth / 2, vw - monCard.offsetWidth - 8));
   const below = r.bottom + 8 + monCard.offsetHeight <= innerHeight || r.top - 8 - monCard.offsetHeight < 0;
@@ -910,16 +977,16 @@ const helpDlg = document.getElementById('help');
 function openHelp() {
   document.getElementById('help-body').innerHTML = `
   <h3>The goal</h3>
-  <p>Draft five Pokémon, put each one at a basketball position, and win ${ROUNDS.length} playoff series in a row.</p>
+  <p>Draft five Pokémon, one per basketball position, and win ${ROUNDS.length} playoff series in a row.</p>
   <h3>1 · Draft</h3>
   <ul>
-    <li>Press <b>Spin</b> to draw a generation, from I (Kanto) to IX (Paldea). You're offered ${PICKS_PER_SPIN} Pokémon from it; take one.</li>
+    <li>Press <b>Spin</b> to draw a generation, from I (Kanto) to IX (Paldea). You're offered ${PICKS_PER_SPIN} Pokémon from it; take one by tapping its rating at an open position.</li>
     <li>Do that five times. You get ${REROLLS} <b>rerolls</b> per run to throw a roster back and spin again.</li>
-    <li>Each card shows the Pokémon's best rating (<b>OVR</b>), its two best positions and its height.</li>
+    <li>Each card shows the Pokémon's best rating (<b>OVR</b>), its height, and its rating at all five positions. Positions you've already filled are greyed out, and the best open one is outlined.</li>
     <li><b>Legendaries</b> (gold cards) are rare, about 1 in 17 spins, and each has an ability from its main type:</li>
   </ul>
   <ul>${Object.entries(ABILITY).map(([key, a]) => `<li><b>${a.name}</b> (${Object.keys(ABILITY_OF_TYPE).filter(t => ABILITY_OF_TYPE[t] === key).join(', ')}): ${a.text}.</li>`).join('')}</ul>
-  <h3>2 · Set positions</h3>
+  <h3>2 · Positions</h3>
   <p>Every Pokémon has a rating from 40 to 99 at each position, worked out from its real stats and height:</p>
   <table>
     <tr><td>PG</td><td>Speed first, then Sp. Atk</td></tr>
@@ -928,7 +995,7 @@ function openHelp() {
     <tr><td>PF</td><td>Attack and size, then Defense and HP</td></tr>
     <tr><td>C</td><td>Size, HP and Defense</td></tr>
   </table>
-  <p>Tap a rating in the table to move that Pokémon to that position, or press <b>Auto-assign</b> for the best fit.</p>
+  <p>A Pokémon stays at the position you drafted it at, so think ahead: taking a great center in round 1 means every later big has to play somewhere else.</p>
   <p><b>Chemistry</b> adds or takes away points: many different types (+), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
   <p><b>Power</b> is Team OVR plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
   <h3>3 · Playoffs</h3>

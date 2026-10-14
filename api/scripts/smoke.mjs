@@ -31,12 +31,18 @@ async function playRun({ cheat } = {}) {
       s = await call(`${run}/spin`, { playerId });
       check(s.data.rerollsLeft === 2, `rerolls left is 2 after that (got ${s.data.rerollsLeft})`);
       const notOffered = [25, 6, 150, 448, 94].find(id => !s.data.offered.includes(id));
-      const bad = await call(`${run}/pick`, { playerId, pokemonId: notOffered });
+      const bad = await call(`${run}/pick`, { playerId, pokemonId: notOffered, position: 'PG' });
       check(bad.status === 400, `picking a Pokémon that was not offered is rejected (${bad.status})`);
+      const noPos = await call(`${run}/pick`, { playerId, pokemonId: s.data.offered[0] });
+      check(noPos.status === 400, `a pick with no position is rejected (${noPos.status})`);
       const stranger = await call(`${run}/spin`, { playerId: crypto.randomUUID() });
       check(stranger.status === 404, `another player can't touch this run (${stranger.status})`);
     }
-    const p = await call(`${run}/pick`, { playerId, pokemonId: s.data.offered[0] });
+    if (round === 2 && cheat === 'probe') {
+      const taken = await call(`${run}/pick`, { playerId, pokemonId: s.data.offered[0], position: 'PG' });
+      check(taken.status === 409, `drafting a second PG is rejected (${taken.status})`);
+    }
+    const p = await call(`${run}/pick`, { playerId, pokemonId: s.data.offered[0], position: ['PG', 'SG', 'SF', 'PF', 'C'][round - 1] });
     check(p.status === 200, `round ${round}: pick accepted`);
     picks.push(s.data.offered[0]);
   }
@@ -46,6 +52,8 @@ async function playRun({ cheat } = {}) {
     const fake = await call(`${run}/submit`, { playerId, lineup: { PG: 150, SG: 384, SF: 493, PF: 249, C: 250 } });
     check(fake.status === 400, `submitting legendaries you never drafted is rejected (${fake.status})`);
     const lineup = Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]]));
+    const swapped = await call(`${run}/submit`, { playerId, lineup: { ...lineup, PG: picks[4], C: picks[0] } });
+    check(swapped.status === 400, `moving picks off the positions they were drafted at is rejected (${swapped.status})`);
     for (const [bad, why] of [['Shit Squad', 'profanity'], ['x'.repeat(25), 'too long'], ['<script>alert(1)</script>', 'HTML'], [{ a: 1 }, 'not text']]) {
       const r = await call(`${run}/submit`, { playerId, lineup, teamName: bad });
       check(r.status === 400, `a team name with ${why} is refused (${r.status})`);

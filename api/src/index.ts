@@ -25,7 +25,7 @@ const today = () => new Date().toISOString().slice(0, 10); // UTC
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 type Run = { id: string; player_id: string; day: string; status: string; rating: number | null };
-type Spin = { id: number; run_id: string; round: number; gen: number; offered: string; picked_pokemon_id: number | null };
+type Spin = { id: number; run_id: string; round: number; gen: number; offered: string; picked_pokemon_id: number | null; picked_position: string | null };
 
 async function body(req: Request): Promise<Record<string, unknown>> {
   const text = await req.text();
@@ -71,12 +71,14 @@ async function loadRun(env: Env, runId: string, playerId: string): Promise<Run> 
   if (!run || run.player_id !== playerId) throw new HttpError(404, 'Run not found.');
   return run;
 }
-async function pickedIds(env: Env, runId: string): Promise<number[]> {
+// Picks in round order, each with the position it was drafted at (null for picks made before positions existed).
+async function picksOf(env: Env, runId: string): Promise<{ id: number; position: string | null }[]> {
   const { results } = await env.DB
-    .prepare('SELECT picked_pokemon_id AS id FROM spins WHERE run_id = ? AND picked_pokemon_id IS NOT NULL ORDER BY round')
-    .bind(runId).all<{ id: number }>();
-  return results.map(r => r.id);
+    .prepare('SELECT picked_pokemon_id AS id, picked_position AS position FROM spins WHERE run_id = ? AND picked_pokemon_id IS NOT NULL ORDER BY round')
+    .bind(runId).all<{ id: number; position: string | null }>();
+  return results;
 }
+const pickedIds = async (env: Env, runId: string) => (await picksOf(env, runId)).map(p => p.id);
 const openSpin = (env: Env, runId: string, round: number) => env.DB
   .prepare('SELECT * FROM spins WHERE run_id = ? AND round = ? AND picked_pokemon_id IS NULL AND rerolled = 0')
   .bind(runId, round).first<Spin>();
@@ -98,8 +100,11 @@ async function startRun(env: Env, req: Request) {
     const run = await env.DB.prepare('SELECT * FROM runs WHERE player_id = ? AND day = ?').bind(playerId, day).first<Run>();
     if (!run) return null;
     if (run.status === 'done') throw new HttpError(409, 'You already played today\'s ranked run.');
-    const picks = await pickedIds(env, run.id);
-    return { runId: run.id, day, round: picks.length + 1, picks, rerollsLeft: await rerollsLeft(env, run.id), resumed: true };
+    const picks = await picksOf(env, run.id);
+    return {
+      runId: run.id, day, round: picks.length + 1, picks: picks.map(p => p.id), positions: picks.map(p => p.position),
+      rerollsLeft: await rerollsLeft(env, run.id), resumed: true,
+    };
   };
   const existing = await resume();
   if (existing) return existing;
@@ -115,7 +120,7 @@ async function startRun(env: Env, req: Request) {
   const id = crypto.randomUUID();
   try {
     await env.DB.prepare('INSERT INTO runs (id, player_id, day, ip_hash) VALUES (?, ?, ?, ?)').bind(id, playerId, day, hash).run();
-    return { runId: id, day, round: 1, picks: [], rerollsLeft: REROLLS, resumed: false };
+    return { runId: id, day, round: 1, picks: [], positions: [], rerollsLeft: REROLLS, resumed: false };
   } catch (e) {
     // The UNIQUE (player_id, day) constraint fired: a second request for this player won the race.
     if (!isUniqueViolation(e)) throw e;
@@ -165,22 +170,31 @@ async function spin(env: Env, req: Request, runId: string) {
   }
 }
 
-/* POST /api/runs/:id/pick  {playerId, pokemonId} */
+/* POST /api/runs/:id/pick  {playerId, pokemonId, position} -> the Pokémon plays that position for the whole run */
 async function pick(env: Env, req: Request, runId: string) {
   const b = await body(req);
   const run = await loadRun(env, runId, playerIdFrom(b));
   if (run.status !== 'drafting') throw new HttpError(409, 'This run is finished.');
   const pokemonId = Number(b.pokemonId);
-  const picks = await pickedIds(env, runId);
+  const position = String(b.position);
+  if (!(POS as readonly string[]).includes(position)) throw new HttpError(400, 'Pick a position: PG, SG, SF, PF or C.');
+  const picks = await picksOf(env, runId);
   const round = picks.length + 1;
   const open = await openSpin(env, runId, round);
   if (!open) throw new HttpError(409, 'Spin before you pick.');
   if (!(JSON.parse(open.offered) as number[]).includes(pokemonId)) throw new HttpError(400, 'That Pokémon was not offered this round.');
-  const res = await env.DB
-    .prepare('UPDATE spins SET picked_pokemon_id = ? WHERE id = ? AND picked_pokemon_id IS NULL AND rerolled = 0')
-    .bind(pokemonId, open.id).run();
+  if (picks.some(p => p.position === position)) throw new HttpError(409, `You already drafted your ${position}.`);
+  let res;
+  try {
+    res = await env.DB
+      .prepare('UPDATE spins SET picked_pokemon_id = ?, picked_position = ? WHERE id = ? AND picked_pokemon_id IS NULL AND rerolled = 0')
+      .bind(pokemonId, position, open.id).run();
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new HttpError(409, `You already drafted your ${position}.`);
+    throw e;
+  }
   if (res.meta.changes !== 1) throw new HttpError(409, 'This round was already picked.');
-  return { round: round + 1, picks: [...picks, pokemonId] };
+  return { round: round + 1, picks: [...picks.map(p => p.id), pokemonId] };
 }
 
 /* POST /api/runs/:id/submit  {playerId, lineup: {PG, SG, SF, PF, C}, teamName?} -> the server's score */
@@ -188,12 +202,17 @@ async function submit(env: Env, req: Request, runId: string) {
   const b = await body(req);
   const run = await loadRun(env, runId, playerIdFrom(b));
   if (run.status !== 'drafting') throw new HttpError(409, 'This run is already submitted.');
-  const picks = await pickedIds(env, runId);
+  const drafted = await picksOf(env, runId);
+  const picks = drafted.map(p => p.id);
   if (picks.length !== 5) throw new HttpError(409, 'Finish all five picks first.');
   const lineup = b.lineup as Record<string, unknown> | undefined;
   const ids = POS.map(p => Number(lineup?.[p]));
   if (new Set(ids).size !== 5 || !ids.every(id => picks.includes(id))) {
     throw new HttpError(400, 'The lineup must place each of your five picks at one position.');
+  }
+  // Positions are chosen in the draft and can't be rearranged afterwards.
+  if (drafted.some(p => p.position && Number(lineup?.[p.position]) !== p.id)) {
+    throw new HttpError(400, 'Each Pokémon has to play the position you drafted it at.');
   }
   const teamName = teamNameFrom(b.teamName);
   const rating = teamPower(ids.map(id => BY_ID.get(id)!));

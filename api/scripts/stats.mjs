@@ -53,4 +53,9 @@ for (const day of allDays) {
 }
 if (!allDays.length) console.log('(no visits yet)');
 console.log(`\nLast 7 days: ${t.visitors_7d} visitors, ${t.last_7_days} ranked players.   All-time ranked players: ${t.all_time}   Came back on 2+ days: ${t.came_back}`);
-console.log('Note: visits are counted from the day this was deployed; earlier days show 0 visitors.');
+console.log(`
+visitors  = different browsers that opened the game (phone + laptop = 2; a private window = new)
+networks  = different internet connections they came from (a home Wi-Fi = 1; carriers can share one across many phones)
+ranked    = players who started the ranked daily        new = first ranked day ever
+finished  = ranked players who locked their lineup and played the playoffs
+Days are UTC; a new day starts at 5 pm Pacific (summer) / 4 pm (winter). Visits are counted from 2026-10-13.`);

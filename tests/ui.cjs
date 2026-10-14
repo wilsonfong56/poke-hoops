@@ -32,7 +32,7 @@ async function draftRounds(p, n, { reroll } = {}) {
       await p.until(() => p.$$('.pcard').length && p.$$('.pcard .nm').map(e => e.textContent).join() !== first, 'rerolled roster');
       check(p.$('#chips').textContent.includes('Rerolls 2'), 'reroll spent: chip shows 2 left');
     }
-    p.click(p.$$('.pcard')[0]);
+    p.click(p.$('.pcard .pick-pos button:not([disabled])'));
     await p.until(() => p.$$('.slot.filled').length === before + 1 || p.$('.matrix'), 'pick to land');
   }
 }
@@ -46,7 +46,7 @@ async function draftRounds(p, n, { reroll } = {}) {
     const dlg = p0.$('#help');
     const txt = dlg.textContent;
     check(dlg.open || dlg.hasAttribute('open'), 'How to play opens the guide');
-    check(['Draft', 'Set positions', 'Playoffs', 'Ranked daily', 'Apex', 'Fortress', 'best of 7', '3 rerolls'].every(t => txt.includes(t)), 'the guide covers draft, positions, playoffs, ranked and every ability');
+    check(['Draft', 'Positions', 'Playoffs', 'Ranked daily', 'Apex', 'Fortress', 'best of 7', '3 rerolls'].every(t => txt.includes(t)), 'the guide covers draft, positions, playoffs, ranked and every ability');
     p0.click(p0.$('#help-close'));
     check(!(dlg.open || dlg.hasAttribute('open')), 'Close shuts the guide');
     check(!p0.errors.length, `no script errors on the home screen or guide (${p0.errors.join('; ')})`);
@@ -59,6 +59,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(p.$('#chips').textContent.includes('Ranked daily'), 'daily starts as a ranked run');
   await draftRounds(p, 5, { reroll: true });
   await p.until(() => p.$('.matrix'), 'roles screen');
+  check(p.$$('.matrix .cell.on').length === 5 && !p.$('#auto') && !p.$('.matrix button'), 'positions are locked after the draft: no Auto-assign and no swapping');
   // Find Power by its label: an Abilities value is inserted before it when the draft has a Pressure legendary.
   const shownPower = p.$$('.teambar > div').find(d => d.querySelector('.k')?.textContent === 'Power').querySelector('.v').textContent;
   // a bad team name is caught before anything is sent; then pick a real one
@@ -74,8 +75,17 @@ async function draftRounds(p, n, { reroll } = {}) {
   const mon = p.$('.side [data-mon]');
   p.click(mon);
   check(!p.$('.moncard').hidden && p.$('.moncard').textContent.includes('Speed') && p.$('.moncard').textContent.includes('PG'), 'tapping a Pokémon opens its profile card with stats and position ratings');
+  const playing = [...p.$$('.side')[0].querySelectorAll('[data-mon]')].map(el => { p.click(el); return p.$('.moncard .mc-pos .on span')?.textContent; });
+  check(playing.join() === 'PG,SG,SF,PF,C', `each profile card highlights the position that Pokémon plays (${playing.join()})`);
   p.click(p.$('.phase-head h2'));
   check(p.$('.moncard').hidden, 'tapping elsewhere closes the profile card');
+  p.click(p.$('#play1'));
+  await p.until(() => p.$('.pbp-final.show'), 'play-by-play');
+  const plays = p.$$('.play.show');
+  const final = p.$('.pbp-final').textContent, game1 = p.$('.game .sc')?.textContent;
+  check(plays.length === 4 && plays.every(e => e.classList.contains('us') || e.classList.contains('them')) && /Game (won|lost) \d+–\d+/.test(final),
+    `Tip off plays the game out move by move (${plays.length} plays, "${final}")`);
+  check(!!game1 && final.endsWith(game1) && final.includes(p.$('.game').classList.contains('w') ? 'won' : 'lost'), `the play-by-play ends on the same score as the game log (${game1})`);
   for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const banner = p.$('.banner').textContent;
   check(/Daily rank #\d+ · Power [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
@@ -103,6 +113,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('#daily'));
   await draftRounds(p, 2);
   const picked = p.$$('.slot.filled .nm').map(e => e.textContent);
+  check(p.$$('.slot.filled span:last-child').map(e => e.textContent.split(' ')[0]).join() === 'PG,SG', 'each pick lands in the position it was drafted at');
   p.click(p.$('#spin')); await p.until(() => p.$$('.pcard').length, 'round 3 roster');
   const r3 = p.$$('.pcard .nm').map(e => e.textContent).join();
   p = page(other); // "reload"
@@ -111,6 +122,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(p.msg().includes('where you left off'), 'reloading resumes the ranked run');
   check(JSON.stringify(p.$$('.slot.filled .nm').map(e => e.textContent)) === JSON.stringify(picked), `picks survive the reload (${picked.join(', ')})`);
   p.click(p.$('#spin')); await p.until(() => p.$$('.pcard').length, 'round 3 roster again');
+  check(p.$$('.pcard')[0].querySelectorAll('.pick-pos button[disabled]').length === 2, 'after the reload, the two filled positions are greyed out on every card');
   check(p.$$('.pcard .nm').map(e => e.textContent).join() === r3, 'round 3 shows the same roster, so reloading is not a free reroll');
 
   // 4. server down -> unranked, still playable
