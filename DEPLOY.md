@@ -53,6 +53,15 @@ Ranked starts used to require a Cloudflare Turnstile token. It was removed becau
 - Fire drill: Actions -> Site monitor -> Run workflow -> tick "Fire drill". It opens a `[Drill]` issue, the fixer comments, and the next real check closes it.
 - Minutes: about 4 runs a day (~120 a month) plus incidents, far inside the private-repo free 2,000.
 
+## Staging: dev.pokehoops.net (added 2026-10-14)
+The `dev` branch runs at https://dev.pokehoops.net, so a change can be tried on a phone before it reaches production. It's a separate copy of everything: Workers `poke-hoops-staging` (site) and `poke-hoops-api-staging` (API, no public address), D1 database `poke-hoops-staging`, its own `IP_SALT` secret and rate-limit namespaces (1003/1004). Configured as `[env.staging]` in `site/wrangler.toml` and `api/wrangler.toml`. It shows a "Staging" badge in the bottom-left corner (any hostname starting with `dev.`), answers `X-Robots-Tag: noindex`, and its daily ranked cap is 100 per network instead of 20.
+- Deploy by hand: `python3 build.py --prod`, then `npx wrangler deploy --env staging` from `api/`, then `../api/node_modules/.bin/wrangler deploy --env staging` from `site/`.
+- Automatic deploys come from Workers Builds on each staging Worker, connected to branch `dev`: API root `api`, build `npm ci`, deploy `npx wrangler deploy --env staging`; site root `/`, build `pip install pillow && python3 build.py --prod && cd api && npm ci`, deploy `cd site && ../api/node_modules/.bin/wrangler deploy --env staging`.
+- End-to-end against staging (writes only to the staging database): `node api/scripts/smoke.mjs https://dev.pokehoops.net https://dev.pokehoops.net` and `SITE=https://dev.pokehoops.net/ NODE_PATH=api/node_modules node tests/ui.cjs`. Run them before merging anything that changes the API or the page.
+- Fake leaderboard data: `node scripts/seed_staging.mjs` (from `api/`) adds 12 finished ranked runs a day for today and the next 20 days, from 40 fake players, scored by the server's own `rules.ts`. Re-run it every few weeks to keep the board filled; `--days N --teams N` change the amounts and `--clear` removes them all. Fake ids start with `5eed0000-` and the script only ever targets `poke-hoops-staging`, so real runs and production are never touched.
+- Migrations: `npx wrangler d1 migrations apply poke-hoops-staging --remote --env staging` (from `api/`), before pushing a `dev` commit that needs them.
+- `site/src/index.ts` reads its own address from the `CANONICAL` var, which drives the http/www redirect and the leaderboard cache key. A hard-coded `pokehoops.net` would redirect staging to production and serve it production's cached leaderboard.
+
 ## Branches and CI/CD
 - Work on **`dev`**. Every push runs `.github/workflows/ci.yml` (= `scripts/ci.sh`). Merge `dev` into **`main`** through a pull request once CI is green; `main` is what production runs.
 - Branch protection (require CI before merging into `main`) needs the repo to be public on a free GitHub plan.

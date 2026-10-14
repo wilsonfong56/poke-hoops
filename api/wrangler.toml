@@ -27,3 +27,31 @@ simple = { limit = 120, period = 60 }
 name = "START_LIMIT"
 namespace_id = "1002"
 simple = { limit = 10, period = 60 }
+
+# Staging: the API behind dev.pokehoops.net (Worker "poke-hoops-api-staging"), built from the `dev` branch.
+# Its own database, so test runs never reach the real leaderboard. Secret: IP_SALT (its own value).
+# Apply migrations with `npx wrangler d1 migrations apply poke-hoops-staging --remote --env staging`.
+[env.staging]
+workers_dev = false
+preview_urls = false
+
+[env.staging.vars]
+ALLOWED_ORIGIN = "https://dev.pokehoops.net"
+DAILY_RUNS_PER_IP = "100"   # higher than production so testing ranked runs doesn't hit the cap
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "poke-hoops-staging"
+database_id = "b22e556d-6f0d-4e67-bf47-737d678ca137"
+migrations_dir = "migrations"
+
+# Separate namespaces, so staging traffic never counts against production's rate limits.
+[[env.staging.ratelimits]]
+name = "WRITE_LIMIT"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "START_LIMIT"
+namespace_id = "1004"
+simple = { limit = 10, period = 60 }

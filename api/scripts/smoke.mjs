@@ -7,11 +7,13 @@ let failed = 0;
 const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) failed++; };
 
 // Each simulated player gets its own IP so the per-network cap doesn't trip. Locally wrangler passes this
-// header through; in production Cloudflare overwrites it with the real client IP, so it can't be faked there.
+// header through. Against a real Cloudflare address (staging) it's left out: Cloudflare sets the real client IP
+// itself and answers some faked values with an HTML error page ("DNS points to prohibited IP").
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE);
 const ipFor = id => `10.${parseInt(id.slice(0, 2), 16)}.${parseInt(id.slice(2, 4), 16)}.${parseInt(id.slice(4, 6), 16)}`;
 async function call(path, body) {
   const headers = { 'Content-Type': 'application/json', Origin: ORIGIN };
-  if (body?.playerId) headers['CF-Connecting-IP'] = ipFor(body.playerId);
+  if (LOCAL && body?.playerId) headers['CF-Connecting-IP'] = ipFor(body.playerId);
   const res = await fetch(BASE + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : {});
   return { status: res.status, data: await res.json() };
 }

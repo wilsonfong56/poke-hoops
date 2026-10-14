@@ -80,6 +80,7 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 .help-body td:first-child { font-family: var(--cond); font-weight: 800; white-space: nowrap; width: 3.5em }
 .chip { font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border: 1.5px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap }
 .chip b { color: var(--ink) }
+.staging-badge { position: fixed; left: 8px; bottom: 8px; z-index: 60; font-family: var(--cond); font-weight: 800; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 3px 9px; border-radius: 4px; background: var(--jersey); color: var(--jersey-ink); pointer-events: none }
 
 /* buttons */
 .btn { font-family: var(--cond); font-weight: 800; font-size: 18px; letter-spacing: .1em; text-transform: uppercase; padding: 12px 26px; border-radius: 6px; border: 0; background: var(--jersey); color: var(--jersey-ink); box-shadow: inset 0 -3px 0 rgb(0 0 0 / .2), 0 0 0 2px var(--gold); transition: transform .1s }
@@ -256,8 +257,9 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .mc-stats i { display: block; height: 6px; border-radius: 3px; background: var(--jersey) }
 
 /* leaderboard */
-.lb-sum { display: flex; flex-wrap: wrap; gap: 8px 22px; font-family: var(--cond); color: var(--muted); font-size: 14px; letter-spacing: .06em; text-transform: uppercase }
-.lb-sum b { display: block; font-family: var(--display); font-size: 26px; color: var(--ink); letter-spacing: 0; text-transform: none }
+.lb-toggle { width: 100%; margin-top: 10px; padding: 10px; background: transparent; border: 2px dashed var(--line); border-radius: 12px; font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+.lb-toggle:hover { color: var(--ink); border-color: var(--jersey) }
+.lb-head { font-family: var(--cond); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px }
 .lb { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
 .lb-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px }
 .lb-row.me { border-color: var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 40%, transparent) }
@@ -409,7 +411,7 @@ function abilities(lineup) {
       items.push([m, helped.length ? `${helped.map(t => t.name).join(', ')} +3 OVR` : 'No teammate shares a type, so no boost']);
     } else if (a === 'pressure') {
       bonus += 1; /* the defender playing 5 OVR worse moves the matchup by 5 / 5 players = 1.0 team Power */
-      items.push([m, 'Their defender plays 5 OVR worse (+1.0 Power)']);
+      items.push([m, 'Their defender plays 5 OVR worse (+1.0 team OVR)']);
     } else items.push([m, ABILITY[a].text]);
   });
   return { boost, bonus, items };
@@ -534,7 +536,7 @@ function home() {
       <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
       <button class="btn ghost small" id="lb" type="button">Leaderboard</button>
     </div>
-    <p class="note" style="margin:0">Ranked daily: one run a day. Your team's Power is your score on the leaderboard.</p>
+    <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.</p>
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
@@ -663,17 +665,17 @@ function roles() {
         ${POS.map((p, j) => `<td><span class="cell ${i === j ? 'on' : ''}">${m.r[p]}</span></td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
     <div class="teambar">
-      <div><div class="k">Team OVR</div><div class="v">${ov}</div></div>
+      <div><div class="k">Ratings</div><div class="v">${ov}</div></div>
       <div><div class="k">Chemistry</div><div class="v">${fmt(ch.total)}</div></div>
       ${ab.bonus ? `<div><div class="k">Abilities</div><div class="v">${fmt(ab.bonus)}</div></div>` : ''}
-      <div><div class="k">Power</div><div class="v">${teamPower(L).toFixed(1)}</div></div>
+      <div><div class="k">OVR</div><div class="v">${teamPower(L).toFixed(1)}</div></div>
     </div>
     <div class="chem"><ul>${ch.items.length ? ch.items.map(([v, t]) => `<li><span class="${v > 0 ? 'plus' : 'minus'}">${fmt(v)}</span> ${t}</li>`).join('') : '<li>No chemistry bonuses or penalties.</li>'}</ul>
       ${ab.items.length ? `<ul>${ab.items.map(([m, t]) => `<li><span class="abil"><b>★ ${m.name} · ${ABILITY[abilityOf(m)].name}</b></span> ${t}</li>`).join('')}</ul>` : ''}
       ${ov < optimal ? `<span class="note">The best arrangement of these five would have been ${optimal} OVR.</span>` : ''}</div>
     <label class="tname" for="team-name"><span>Team name (optional)</span>
       <input id="team-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(autoTeamName(L))}" value="${esc(S.teamName ?? store.get('teamName', ''))}"></label>
-    ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup and name. Its Power is your score on today\'s leaderboard.</p>' : ''}
+    ${S.ranked ? '<p class="note" style="margin:0">Starting the playoffs locks this lineup and name. Its OVR is your score on today\'s leaderboard.</p>' : ''}
     <div class="row"><button class="btn" id="go" type="button">Start the playoffs</button></div>
   </section>`;
   const nameInput = app.querySelector('#team-name');
@@ -689,7 +691,7 @@ function roles() {
         const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])), teamName: S.teamName });
         Object.assign(S.ranked, res);
         store.set('daily', utcDay());
-        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id) });
+        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id), name: S.teamName });
       } catch (err) { S.teamName = typed; roles(); say(err.message); return; }
     }
     S.phase = 'bracket'; S.round = 0; S.opp = makeOpp(0); render();
@@ -784,9 +786,9 @@ function bracket() {
     ${ladderHtml()}
     <div class="phase-head"><h2>${R.key}</h2><span class="note">Best of ${R.bo} · first to ${need}</span></div>
     <div class="vs">
-      ${sideHtml(S.teamName || 'Your team', me, `Power ${pa.power} · Types ${fmt(pa.edge)}`)}
+      ${sideHtml(S.teamName || 'Your team', me, `OVR ${pa.power} · Types ${fmt(pa.edge)}`)}
       <div class="vsmark">vs</div>
-      ${sideHtml(O.name, O.lineup, `Power ${pb.power} · Types ${fmt(pb.edge)}`)}
+      ${sideHtml(O.name, O.lineup, `OVR ${pb.power} · Types ${fmt(pb.edge)}`)}
     </div>
     <div class="mu">${me.map((m, i) => { const raw = edge(m, O.lineup[i]), e = fortEdge(raw, me, O.lineup); const label = e > 0 ? 'Type edge' : e < 0 ? 'Type trouble' : raw < 0 ? 'Fortress holds' : raw > 0 ? 'Their Fortress holds' : 'Even'; return `<div><span class="p">${POS[i]}</span><span>${m.name} vs ${O.lineup[i].name}</span><span class="e ${e > 0 ? 'plus' : e < 0 ? 'minus' : ''}">${label}</span></div>`; }).join('')}</div>
     <div class="games" id="games">${O.games.filter(g => !(live && g === live && !live.revealed)).map((g, i) => gameHtml(g, i)).join('')}</div>
@@ -881,7 +883,7 @@ function done() {
   const rows = S.lineup.map((m, i) => ({ m, pos: POS[i], ...(S.stats[m.id] || { pts: 0, reb: 0, ast: 0, gp: 1 }) }));
   const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
   const avg = (v, gp) => (v / gp).toFixed(1);
-  const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, Power ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
+  const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, OVR ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
     S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
     `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
@@ -889,7 +891,7 @@ function done() {
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg</span>
-      ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · Power ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
+      ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · OVR ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
     <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
     <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
@@ -929,24 +931,34 @@ async function board() {
   const missing = mine && mine.day === day && !d.entries.some(isMine);
   const five = e => POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]);
   const myRow = d.entries.find(isMine);
-  body.innerHTML = d.entries.length ? `
-    <div class="lb-sum">
-      <div><b>${d.entries.length}${d.entries.length === 100 ? '+' : ''}</b>Teams today</div>
-      <div><b>${(+d.entries[0].rating).toFixed(1)}</b>Top Power</div>
-      ${myRow ? `<div><b>#${+myRow.rank}</b>Your rank</div>` : ''}
-    </div>
-    <ol class="lb">${d.entries.map(e => `
-      <li class="lb-row ${isMine(e) ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
-        <div class="lb-rank" aria-label="Rank ${+e.rank}">${+e.rank}</div>
+  const TOP = 5;
+  const nameOf = e => esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)));
+  const rowHtml = (e, me) => `
+      <li class="lb-row ${me ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
+        <div class="lb-rank" aria-label="Rank ${e.rank}">${e.rank}</div>
         <div style="min-width:0">
-          <div class="lb-name">${esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)))}${isMine(e) ? '<span class="you">You</span>' : ''}</div>
+          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}</div>
           <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
         </div>
-        <div class="lb-power">${(+e.rating).toFixed(1)}<small>Power</small></div>
-      </li>`).join('')}</ol>
-    <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>
-    ${missing ? `<p class="note">Your run (Power ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}`
+        <div class="lb-power">${(+e.rating).toFixed(1)}<small>OVR</small></div>
+      </li>`;
+  /* your team, pinned above the board: its row if it's in today's list (top 100), else a row built from this browser's copy */
+  const beyond = missing && d.entries.length >= 100 && mine.rating < +d.entries[d.entries.length - 1].rating;
+  const pinned = myRow ? rowHtml(myRow, true)
+    : beyond ? rowHtml({ rank: '100+', rating: mine.rating, team_name: mine.name, ...Object.fromEntries(POS.map((p, i) => [p.toLowerCase() + '_id', mine.ids[i]])) }, true)
+    : '';
+  const draw = all => {
+    body.innerHTML = d.entries.length ? `
+    ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? 'Today' : 'Top ' + TOP}</h3>` : ''}
+    ${missing && !beyond ? `<p class="note">Your run (OVR ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}
+    <ol class="lb">${(all ? d.entries : d.entries.slice(0, TOP)).map(e => rowHtml(e, isMine(e))).join('')}</ol>
+    ${d.entries.length > TOP ? `<button class="lb-toggle" id="lb-more" type="button" aria-expanded="${all}">${all ? 'Show less ▴' : 'Show all ▾'}</button>` : ''}
+    <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>`
     : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
+    const more = body.querySelector('#lb-more');
+    if (more) more.onclick = () => { draw(!all); if (all) body.scrollIntoView?.({ block: 'start' }); }; // collapsing: back to the top of the list
+  };
+  draw(false);
 }
 
 /* ---------- Pokémon profile card: hover on desktop, tap on phones ---------- */
@@ -988,6 +1000,13 @@ document.addEventListener('focusin', e => { const el = e.target.closest('[data-m
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCard(); });
 addEventListener('resize', hideCard);
 
+/* on the staging copy (dev.pokehoops.net, the dev branch), say so in a corner so it's never mistaken for the live site */
+if (location.hostname.startsWith('dev.')) {
+  const badge = document.createElement('div');
+  badge.className = 'staging-badge'; badge.textContent = 'Staging';
+  document.body.appendChild(badge);
+}
+
 /* count this browser once per day as a visitor (fire and forget; the game never waits on it) */
 if (store.get('visited', null) !== utcDay()) {
   api('/api/visit', {}).then(() => store.set('visited', utcDay()), () => {});
@@ -1018,12 +1037,12 @@ function openHelp() {
   </table>
   <p>A Pokémon stays at the position you drafted it at, so think ahead: taking a great center in round 1 means every later big has to play somewhere else.</p>
   <p><b>Chemistry</b> adds or takes away points: many different types (+), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
-  <p><b>Power</b> is Team OVR plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
+  <p>Your team's <b>OVR</b> is its <b>Ratings</b> (the average of each Pokémon's rating at its position) plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
   <h3>3 · Playoffs</h3>
-  <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. More Power and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
+  <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. Higher OVR and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>
   <h3>Ranked daily</h3>
   <ul>
-    <li>One run a day, resetting at midnight UTC. Your team's Power when you start the playoffs is your score.</li>
+    <li>One run a day, resetting at midnight UTC. Your team's OVR when you start the playoffs is your score.</li>
     <li>Tied teams share a rank on the <b>Leaderboard</b>. If you reload mid-draft, you pick up where you left off with the same roster.</li>
   </ul>
   <h3>Free play</h3>

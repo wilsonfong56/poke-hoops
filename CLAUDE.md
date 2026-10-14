@@ -1,11 +1,12 @@
 # Poké Hoops: rules for any Claude session in this repo
 
-Live at https://pokehoops.net. Read `DEPLOY.md` and `docs/poke-hoops.md` before changing anything.
+Live at https://pokehoops.net; staging (the `dev` branch) at https://dev.pokehoops.net. Read `DEPLOY.md` and `docs/poke-hoops.md` before changing anything.
 
 ## Shipping rule (Wilson, 2026-10-14)
 **Only merge into `main` when `dev` runs with no errors.** Concretely:
 1. Work on `dev`. Never commit or push to `main` directly; `main` auto-deploys to production.
-2. Run `bash scripts/ci.sh` locally, push `dev`, and wait for every check on that exact `dev` commit to finish. All must be `success`: none failing, none pending.
+2. Run `bash scripts/ci.sh` locally, push `dev`, and wait for every check on that exact `dev` commit to finish. All must be `success`: none failing, none pending. If the change adds `api/migrations/*`, apply it to STAGING before pushing (`cd api && npx wrangler d1 migrations apply poke-hoops-staging --remote --env staging`).
+2b. The push deploys `dev` to https://dev.pokehoops.net (its own Workers and database). Wait until that page serves the new build, then tell Wilson it's ready to try there; he checks it before anything is merged.
 3. Open a PR `dev` -> `main`; merge only when every `test` check on the PR is `success`. "Finished" is not "passed".
 4. If the change adds `api/migrations/*`, apply it first (`cd api && npm run db:remote`) and confirm `npx wrangler d1 migrations list poke-hoops --remote` shows nothing pending. Never grep-filter that output.
 5. After the merge: both "Workers Builds" checks on the main commit succeed (recheck a few minutes later), `bash tests/security_check.sh --live` ends `0 failed`, then fast-forward `dev` to `main`.
@@ -18,3 +19,4 @@ GitHub can't enforce this on a private repo on the free plan; once the repo is p
 
 ## Learnings
 - 2026-10-14: `src/game.html` is one file with one global stylesheet, so a short class name on a new element picks up an existing rule. `.top` is the page header (flex, padding, border), and it broke the draft cards' position buttons. Grep `^\.<name>` before reusing a short class name, and check `tools/phone_shots.py` output by eye, because the tests can't see layout. `phone_shots.py` builds game states by hand (`S = {...}`), so update it whenever the shape of `S` changes.
+- 2026-10-14: A green "Workers Builds" check and a fresh `wrangler deployments list` entry do not mean pokehoops.net serves the new page yet: after PR #19, the old HTML came back for about 5 minutes after the deploy. Confirm a release by polling the live page for a string only the new build contains (`until curl -s "https://pokehoops.net/?v=$(date +%s)" | grep -q <marker>; do sleep 15; done`, with a time limit), not by one fetch right after the deploy.

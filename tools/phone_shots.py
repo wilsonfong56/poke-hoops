@@ -25,8 +25,12 @@ screens = {
         "row(1, 92.4, 'Paldea Monarchs', ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom']),"
         "row(2, 89.4, null, ['Zacian','Moltres','Xurkitree','Dragonite','Cetitan']),"
         "row(3, 84.0, 'Sample Squad', ['Hawlucha','Magmortar','Chesnaught','Haxorus','Rhyperior']),"
-        "row(4, 80.1, 'Wilson Ballers', ['Lucario','Gengar','Garchomp','Snorlax','Wailord'])] });"
-        "S = { phase: 'board' }; render();"),
+        "row(4, 80.1, 'Wilson Ballers', ['Lucario','Gengar','Garchomp','Snorlax','Wailord']),"
+        "row(5, 78.3, 'Pewter Bricks', ['Jolteon','Starmie','Machamp','Golem','Steelix']),"
+        "row(6, 76.9, null, ['Weavile','Infernape','Luxray','Rhyperior','Hippowdon']),"
+        "row(7, 74.2, 'Cinnabar Heat', ['Talonflame','Delphox','Pyroar','Tyrantrum','Avalugg'])] });"
+        "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers' });"
+        "S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);"),
     'profile': (
         "S = { ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: { gen: 1, mons: 2 }, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };"
         "S.slots = ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom'].map(n => MONS.find(m => m.name === n));"

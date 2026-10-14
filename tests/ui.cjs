@@ -66,8 +66,8 @@ async function draftRounds(p, n, { reroll } = {}) {
   await draftRounds(p, 5, { reroll: true });
   await p.until(() => p.$('.matrix'), 'roles screen');
   check(p.$$('.matrix .cell.on').length === 5 && !p.$('#auto') && !p.$('.matrix button'), 'positions are locked after the draft: no Auto-assign and no swapping');
-  // Find Power by its label: an Abilities value is inserted before it when the draft has a Pressure legendary.
-  const shownPower = p.$$('.teambar > div').find(d => d.querySelector('.k')?.textContent === 'Power').querySelector('.v').textContent;
+  // Find OVR by its label: an Abilities value is inserted before it when the draft has a Pressure legendary.
+  const shownPower = p.$$('.teambar > div').find(d => d.querySelector('.k')?.textContent === 'OVR').querySelector('.v').textContent;
   // a bad team name is caught before anything is sent; then pick a real one
   const nameBox = p.$('#team-name');
   nameBox.value = '<b>hi</b>'; nameBox.dispatchEvent(new p.w.Event('input', { bubbles: true }));
@@ -94,14 +94,27 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(!!game1 && final.endsWith(game1) && final.includes(p.$('.game').classList.contains('w') ? 'won' : 'lost'), `the play-by-play ends on the same score as the game log (${game1})`);
   for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const banner = p.$('.banner').textContent;
-  check(/Daily rank #\d+ · Power [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
-  check(banner.includes(`Power ${shownPower}`), `server score matches the Power shown while setting positions (${shownPower})`);
+  check(/Daily rank #\d+ · OVR [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
+  check(banner.includes(`OVR ${shownPower}`), `server score matches the OVR shown while setting positions (${shownPower})`);
   check(p.$('#share').textContent.includes('Ranked daily') && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
   p.click(p.$('#toboard'));
   await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
   check(!!p.$('.lb'), `leaderboard lists today's teams (${p.$$('.lb-row').length} rows)`);
   check((!!p.$('.lb-row.me') && p.$('.lb-row.me .lb-name').textContent.includes(teamName)) || p.$('#lbody').textContent.includes('will show up within 30 seconds'), 'your own team is highlighted with its name, or flagged as arriving within 30s (edge cache)');
   check(p.$$('.lb-row').every(r => r.querySelector('.lb-name').textContent.trim().length > 0) && p.$$('.lb-row .monbtn').length === p.$$('.lb-row').length * 5, 'every leaderboard team has a name and five tappable Pokémon');
+  const lists = p.$$('#lbody ol.lb'), board = lists[lists.length - 1];
+  check(!p.$('#lbody').textContent.includes('Teams today') && p.$('#lbody').textContent.includes('OVR') && !/Power/.test(p.$('#lbody').textContent), 'the board says OVR, not Power, and does not show how many teams played');
+  check(lists.length === 1 || (lists.length === 2 && lists[0].querySelectorAll('.lb-row.me').length === 1 && /^\d+$/.test(lists[0].querySelector('.lb-rank').textContent)), `your team is pinned above the board with its rank (#${lists.length === 2 ? lists[0].querySelector('.lb-rank').textContent : 'not in yet'})`);
+  const shown = board.querySelectorAll('.lb-row').length;
+  check(shown <= 5 && (!p.$('#lb-more') || shown === 5), `the board shows the top 5 by default (${shown} rows)`);
+  if (p.$('#lb-more')) {
+    p.click(p.$('#lb-more'));
+    const all = p.$$('#lbody ol.lb'); const n = all[all.length - 1].querySelectorAll('.lb-row').length;
+    check(n > 5 && p.$('#lb-more').textContent.includes('Show less'), `Show all lists every team (${n} rows), and the button switches back`);
+    p.click(p.$('#lb-more'));
+    const back = p.$$('#lbody ol.lb'); const k = back[back.length - 1].querySelectorAll('.lb-row').length;
+    check(k === 5 && p.$('#lb-more').textContent.includes('Show all'), `Show less collapses back to the top 5 (${k} rows)`);
+  }
   check(!p.errors.length, 'no script errors on the ranked path');
 
   // 2. second ranked attempt the same day
