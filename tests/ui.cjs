@@ -56,6 +56,15 @@ async function draftRounds(p, n, { reroll } = {}) {
     p0.click(p0.$('#help-close'));
     check(!(dlg.open || dlg.hasAttribute('open')), 'Close shuts the guide');
     check(!p0.errors.length, `no script errors on the home screen or guide (${p0.errors.join('; ')})`);
+    // home lineup: yesterday's #1 team, with a caption (stub the server's answer)
+    const champ = ['Raichu', 'Charizard', 'Lucario', 'Snorlax', 'Wailord'].map(n => p0.w.eval('MONS').find(m => m.name === n));
+    p0.w.eval(`api = async () => ({ entries: [{ rank: 1, rating: 91.3, team_name: 'Yesterday Kings', ${['pg', 'sg', 'sf', 'pf', 'c'].map((k, i) => `${k}_id: ${champ[i].id}`).join(', ')} }] }); localStorage.removeItem('ph:showcase'); home();`);
+    await p0.until(() => !p0.$('#showcase-cap').hidden, 'showcase caption');
+    const shown = p0.$$('#showcase img').map(i => i.alt).join(',');
+    check(shown === champ.map(m => m.name).join(',') && p0.$('#showcase-cap').textContent.includes("Yesterday's #1: Yesterday Kings · 91.3 OVR"), `the home lineup is yesterday's #1 team (${shown})`);
+    p0.w.eval(`api = async () => { throw new Error('down'); }; localStorage.removeItem('ph:showcase'); home();`);
+    await new Promise(r => setTimeout(r, 50));
+    check(p0.$$('#showcase img').map(i => i.alt)[0] === 'Inteleon' && p0.$('#showcase-cap').hidden, 'with no data for yesterday, the home lineup falls back to the fixed five with no caption');
   }
   // 1. full ranked run
   const me = crypto.randomUUID();

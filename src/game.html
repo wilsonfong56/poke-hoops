@@ -93,6 +93,8 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 
 /* home */
 .hero { padding-block: 28px 8px; display: grid; gap: 18px }
+.showcase-cap { margin: -6px 0 0; text-align: center; font-family: var(--cond); font-size: 14px; letter-spacing: .06em; color: var(--muted) }
+.showcase-cap b { color: var(--ink) }
 .eyebrow { font-family: var(--cond); font-weight: 700; letter-spacing: .2em; text-transform: uppercase; font-size: 13px; color: var(--gold) }
 .hero h1 { font-family: var(--display); font-size: clamp(34px, 8vw, 58px); line-height: 1.02; color: var(--ink) }
 .hero h1 span { color: var(--jersey) }
@@ -528,11 +530,17 @@ function home() {
   S = null; chips();
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   const dailyDone = store.get('daily', null) === utcDay();
-  /* the game's own best lineup for these five, PG to C (same as the link-preview image) */
-  const showcase = ['Inteleon', 'Mewtwo', 'Blaziken', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  /* the lineup on top: yesterday's #1 ranked team, or this fixed five (same as the link-preview image) until it loads */
+  const fallback = ['Inteleon', 'Mewtwo', 'Blaziken', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  const lineupHtml = five => five.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('');
+  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const cached = store.get('showcase', null);
+  const known = cached && cached.day === yesterday && cached.ids.every(id => BY_ID[id]) ? cached : null;
+  const captionHtml = c => `Yesterday's #1: <b>${esc(c.name)}</b> · ${(+c.rating).toFixed(1)} OVR`;
   app.innerHTML = `
   <section class="hero">
-    <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('')}</div>
+    <div class="lineup" id="showcase" aria-hidden="true">${lineupHtml(known ? known.ids.map(id => BY_ID[id]) : fallback)}</div>
+    <p class="showcase-cap" id="showcase-cap" ${known ? '' : 'hidden'}>${known ? captionHtml(known) : ''}</p>
     <span class="eyebrow">Nine generations · one starting five</span>
     <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
     <p>Spin a generation, then draft one Pokémon from it at an open position. Do that five times, then take your team through four playoff series against random opponents that get stronger every round.</p>
@@ -557,6 +565,17 @@ function home() {
   app.querySelector('#play').onclick = () => newGame(false);
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board' }; render(); };
+  /* yesterday's board never changes, so it's fetched once per day and remembered */
+  if (!known) api(`/api/leaderboard?day=${yesterday}`).then(d => {
+    const e = Array.isArray(d.entries) ? d.entries[0] : null;
+    const five = e ? POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]) : [];
+    if (!e || !five.every(Boolean) || !Number.isFinite(+e.rating)) return;
+    const c = { day: yesterday, ids: five.map(m => m.id), rating: +e.rating, name: typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five) };
+    store.set('showcase', c);
+    const box = document.getElementById('showcase'), cap = document.getElementById('showcase-cap');
+    if (S !== null || !box) return; // the player already left the home screen
+    box.innerHTML = lineupHtml(five); cap.innerHTML = captionHtml(c); cap.hidden = false;
+  }, () => {});
 }
 
 /* ---------- draft ---------- */

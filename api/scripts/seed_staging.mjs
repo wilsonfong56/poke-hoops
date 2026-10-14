@@ -3,7 +3,8 @@
 // Scores come from the server's own rules (src/rules.ts), so every fake team has the score it would really get.
 //
 // Usage (from api/):
-//   node scripts/seed_staging.mjs              today + the next 20 days, 12 teams a day
+//   node scripts/seed_staging.mjs              yesterday, today and the next 20 days, 12 teams a day (the home
+//                                              screen shows yesterday's #1)
 //   node scripts/seed_staging.mjs --days 7 --teams 20
 //   node scripts/seed_staging.mjs --clear      remove every fake player and run
 // Re-running replaces the fake runs on the seeded days; real runs are never touched.
@@ -55,22 +56,23 @@ const NAMES = ['Surrey Starters', 'Cerulean Splash', 'Route 1 Runners', 'Lavende
   'Team Rocket Rejects', 'Snorlax Screens', 'Fast Break Pikas', 'Mt. Moon Miners', 'Vermilion Volts', 'Celadon Leafs',
   'Elite Four Hoopers', 'Pewter Bricks', 'Dragonite Dunks', 'Victory Road', 'Safari Zone', 'Cinnabar Heat'];
 
-const statements = [`DELETE FROM runs WHERE player_id LIKE '${FAKE}%'${CLEAR ? '' : ' AND day >= ' + sql(new Date().toISOString().slice(0, 10))};`];
+const dayOf = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+const statements = [`DELETE FROM runs WHERE player_id LIKE '${FAKE}%'${CLEAR ? '' : ' AND day >= ' + sql(dayOf(-1))};`];
 if (CLEAR) statements.push(`DELETE FROM players WHERE id LIKE '${FAKE}%';`);
 else {
   // a pool of 40 fake players, so some come back on several days (like real ones)
   const players = Array.from({ length: 40 }, (_, i) => fakeId(i + 1));
   statements.push(`INSERT OR IGNORE INTO players (id) VALUES ${players.map(p => `(${sql(p)})`).join(', ')};`);
   let runN = 0;
-  for (let d = 0; d < DAYS; d++) {
-    const day = new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  for (let d = -1; d < DAYS; d++) {
+    const day = dayOf(d);
     const today = players.slice().sort(() => Math.random() - 0.5).slice(0, TEAMS);
     for (const player of today) {
       // real ranked scores so far cluster around 80; a few great and a few weak teams
       const { lineup, score } = teamNear(Math.max(65, Math.min(93, 80 + gauss() * 5)));
       const at = `${day} ${String(Math.floor(Math.random() * 24)).padStart(2, '0')}:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}:00`;
       statements.push(`INSERT INTO runs (id, player_id, day, status, pg_id, sg_id, sf_id, pf_id, c_id, rating, team_name, ip_hash, created_at, finished_at) VALUES (${[
-        fakeId(1000000 + d * 1000 + ++runN), player, day, 'done', ...lineup.map(m => m.id), score,
+        fakeId(1000000 + (d + 1) * 1000 + ++runN), player, day, 'done', ...lineup.map(m => m.id), score,
         Math.random() < 0.6 ? pick(NAMES) : null, 'seed', at, at].map(sql).join(', ')});`);
     }
   }
