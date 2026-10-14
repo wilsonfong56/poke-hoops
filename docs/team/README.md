@@ -38,6 +38,14 @@ The workflow uses these labels on issues and PRs (create them once in GitHub):
 3. **When QA passes:** Wilson tries it on https://dev.pokehoops.net and merges to `main` (or asks Claude to, following the shipping rule).
 4. **After each release:** the growth agent drafts the changelog post; Wilson posts it.
 
+## Setting the team up
+
+`bot-builder-prompt.md` is one prompt for a bot that creates bots: what to create, each bot's access, the coordination rules, a test task per bot, and all four charters word for word. It copies the charters, so after editing a charter, change the task section at the top of `bot-builder-prompt.md` if needed and rebuild the charter part:
+
+```
+cd docs/team && { sed '/^The four charters follow/q' bot-builder-prompt.md; for f in product-lead engineer qa-release growth; do echo; echo "---"; echo; sed '1s/^# \(.*\): charter$/# Charter: \1/' $f.md; done; } > /tmp/prompt.md && mv /tmp/prompt.md bot-builder-prompt.md
+```
+
 ## Where things are
 
 - Live site: https://pokehoops.net (`main`). Staging: https://dev.pokehoops.net (`dev`, its own database).
