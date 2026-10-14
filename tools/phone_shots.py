@@ -10,11 +10,11 @@ CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 W, H = 390, 844  # iPhone 14/15
 
 base = open(os.path.join(here, 'dist', 'index.html'), encoding='utf-8').read()
-pick5 = "S.slots = ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom'].map(n => MONS.find(m => m.name === n));"
+pick5 = "S.slots = ['Greninja','Gengar','Lucario','Garchomp','Snorlax'].map(n => MONS.find(m => m.name === n));"
 screens = {
     'home': '',
     'guide': 'openHelp();',
-    'draft': "newGame(false).then(() => { S.slots[0] = MONS.find(m => m.name === 'Inteleon'); S.slots[4] = MONS.find(m => m.name === 'Rillaboom'); render(); document.querySelector('#spin').click(); });",
+    'draft': "newGame(false).then(() => { S.slots[0] = MONS.find(m => m.name === 'Greninja'); S.slots[4] = MONS.find(m => m.name === 'Snorlax'); render(); document.querySelector('#spin').click(); });",
     'positions': f"S = {{ ranked: null, phase: 'roles', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); render();",
     'playoffs': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); document.querySelector('#simall').click();",
     'playbyplay': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.teamName = 'Galar Embers'; S.opp = makeOpp(1); render(); document.querySelector('#play1').click(); document.querySelector('#skip').click(); document.querySelector('.pbp').scrollIntoView();",
@@ -22,7 +22,7 @@ screens = {
         "const ids = n => n.map(x => MONS.find(m => m.name === x).id);"
         "const row = (rank, rating, name, five) => { const [pg, sg, sf, pf, c] = ids(five); return { rank, rating, team_name: name, pg_id: pg, sg_id: sg, sf_id: sf, pf_id: pf, c_id: c }; };"
         "api = async () => ({ day: utcDay(), entries: ["
-        "row(1, 92.4, 'Paldea Monarchs', ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom']),"
+        "row(1, 92.4, 'Paldea Monarchs', ['Greninja','Gengar','Lucario','Garchomp','Snorlax']),"
         "row(2, 89.4, null, ['Zacian','Moltres','Xurkitree','Dragonite','Cetitan']),"
         "row(3, 84.0, 'Sample Squad', ['Hawlucha','Magmortar','Chesnaught','Haxorus','Rhyperior']),"
         "row(4, 80.1, 'Wilson Ballers', ['Lucario','Gengar','Garchomp','Snorlax','Wailord']),"
@@ -33,7 +33,7 @@ screens = {
         "S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);"),
     'profile': (
         "S = { ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: { gen: 1, mons: 2 }, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };"
-        "S.slots = ['Inteleon','Mewtwo','Blaziken','Bewear','Rillaboom'].map(n => MONS.find(m => m.name === n));"
+        "S.slots = ['Greninja','Gengar','Lucario','Garchomp','Snorlax'].map(n => MONS.find(m => m.name === n));"
         "S.lineup = S.slots.slice(); S.teamName = 'Paldea Monarchs'; S.opp = makeOpp(0); render();"
         "setTimeout(() => document.querySelectorAll('.side [data-mon]')[1].click(), 300);"),
     'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",

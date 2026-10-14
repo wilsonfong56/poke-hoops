@@ -68,7 +68,7 @@ async function draftRounds(p, n, { reroll } = {}) {
     check(shown === champ.map(m => m.name).join(',') && p0.$('#showcase-cap').textContent.includes("Yesterday's #1: Yesterday Kings · 91.3 OVR"), `the home lineup is yesterday's #1 team (${shown})`);
     p0.w.eval(`api = async () => { throw new Error('down'); }; localStorage.removeItem('ph:showcase'); home();`);
     await new Promise(r => setTimeout(r, 50));
-    check(p0.$$('#showcase img').map(i => i.alt)[0] === 'Inteleon' && p0.$('#showcase-cap').hidden, 'with no data for yesterday, the home lineup falls back to the fixed five with no caption');
+    check(p0.$$('#showcase img').map(i => i.alt)[0] === 'Greninja' && p0.$('#showcase-cap').hidden, 'with no data for yesterday, the home lineup falls back to the fixed five with no caption');
   }
   // 1. full ranked run
   const me = crypto.randomUUID();

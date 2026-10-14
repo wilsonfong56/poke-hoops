@@ -7,10 +7,10 @@
 <meta property="og:title" content="Draft a Pokémon starting five">  <!-- no "Poké Hoops:" prefix: apps strip a leading site name and leave the rest lowercase -->
 <meta property="og:description" content="Draft five Pokémon across nine generations into a basketball starting five, then win four playoff series. Ranked daily with a global leaderboard.">
 <meta property="og:url" content="https://pokehoops.net/">
-<meta property="og:image" content="https://pokehoops.net/og.png">
+<meta property="og:image" content="https://pokehoops.net/og.png?v=2">  <!-- bump ?v= when the image changes: apps cache previews by image address -->
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Poké Hoops: Blaziken, Inteleon, Mewtwo, Bewear and Rillaboom lined up on a basketball court in jerseys">
+<meta property="og:image:alt" content="Poké Hoops: Greninja, Gengar, Lucario, Garchomp and Snorlax lined up on a basketball court">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#c2362f">
 <link rel="icon" href="__ICON_SVG__" type="image/svg+xml">
@@ -533,7 +533,7 @@ function home() {
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   const dailyDone = store.get('daily', null) === utcDay();
   /* the lineup on top: yesterday's #1 ranked team, or this fixed five (same as the link-preview image) until it loads */
-  const fallback = ['Inteleon', 'Mewtwo', 'Blaziken', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  const fallback = ['Greninja', 'Gengar', 'Lucario', 'Garchomp', 'Snorlax'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
   const lineupHtml = five => five.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('');
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const cached = store.get('showcase', null);
