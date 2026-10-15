@@ -242,6 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: write
       issues: write
     steps:
@@ -265,7 +266,7 @@ jobs:
           [ "$(cat agent-out/ui.exit 2>/dev/null)" = 0 ] || pass=false
           [ "$verdict" = pass ] || pass=false
           { echo "## QA on staging"; echo
-            cat agent-out/wait.log 2>/dev/null
+            cat agent-out/wait.log 2>/dev/null || true   # only exists when staging never served the build
             echo '```'; for f in smoke ui; do echo "$f (exit $(cat agent-out/$f.exit 2>/dev/null || echo '?')): $(tail -1 agent-out/$f.log 2>/dev/null)"; done; echo '```'; echo
             cat agent-out/report.md 2>/dev/null || echo "(no report was written)"; echo; echo "Run: $RUN"; } > body.md
           issue=$(cat review-out/issue 2>/dev/null || true)
