@@ -109,8 +109,13 @@ async function draftRounds(p, n, { reroll } = {}) {
   const banner = p.$('.banner').textContent;
   check(/Daily rank #\d+ · OVR [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
   check(banner.includes(`OVR ${shownPower}`), `server score matches the OVR shown while setting positions (${shownPower})`);
-  check(p.$('#share').textContent.includes('Ranked daily') && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
+  check(/#\d+ on today's Poké Hoops daily/.test(p.$('#share').textContent) && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
   check(p.$('#share').textContent.trim().endsWith('https://pokehoops.net'), 'share text ends with the link to the site');
+  check(/^I'm #\d+ on today's Poké Hoops daily with a team OVR of [\d.]+\. Think you can draft a better five\?/.test(p.$('#share').textContent), `share text opens with the ranked dare (${p.$('#share').textContent.split('\n')[0]})`);
+  let shared = null;
+  Object.defineProperty(p.w.navigator, 'share', { value: d => { shared = d; return Promise.resolve(); }, configurable: true });
+  p.click(p.$('#shareit'));
+  check(shared && shared.url === 'https://pokehoops.net' && shared.text === p.$('#share').textContent.split('\n')[0], `Share opens the share sheet with the dare and the link (${shared && shared.url})`);
   p.click(p.$('#toboard'));
   await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
   check(!!p.$('.lb'), `leaderboard lists today's teams (${p.$$('.lb-row').length} rows)`);

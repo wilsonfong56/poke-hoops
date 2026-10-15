@@ -38,6 +38,7 @@ screens = {
         "setTimeout(() => document.querySelectorAll('.side [data-mon]')[1].click(), 300);"),
     'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
 }
+screens['share'] = screens['results'] + " document.querySelector('#share').scrollIntoView();"  # the share text and the Share button, below the stats
 os.makedirs(out, exist_ok=True)
 site = tempfile.mkdtemp()
 for name, js in screens.items():
