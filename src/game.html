@@ -927,10 +927,17 @@ function done() {
   const rows = S.lineup.map((m, i) => ({ m, pos: POS[i], ...(S.stats[m.id] || { pts: 0, reb: 0, ast: 0, gp: 1 }) }));
   const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
   const avg = (v, gp) => (v / gp).toFixed(1);
-  const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, OVR ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
-    S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
+  /* the share leads with a dare (like 82-0's "I just went 64-18, think you can go 82-0?") and ends with the link, which is what brings a friend in */
+  const gw = S.results.reduce((a, r) => a + r.w, 0), gl = S.results.reduce((a, r) => a + r.l, 0);
+  const dare = S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
+    : champ ? `I drafted a Pokémon starting five and went ${gw}-${gl} to win the title 🏆 Think you can win it all?`
+    : S.results.length === 1 ? `My Pokémon starting five got knocked out in the Play-In. Think you can do better?`
+    : `My Pokémon starting five went ${gw}-${gl} and lost in the ${label}. Think you can win it all?`;
+  const SITE = 'https://pokehoops.net';
+  const share = `${dare}\n` +
+    `${S.teamName ? S.teamName + ': ' : ''}${S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
-    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}\nhttps://pokehoops.net`;  // the link is what brings a friend in
+    `\nMVP: ${mvp.m.name}\n${SITE}`;
   app.innerHTML = `
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
@@ -941,12 +948,18 @@ function done() {
     <div style="overflow-x:auto"><table class="box"><thead><tr><th>Player</th><th>Pos</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${monBtn(r.m, '', r.pos)}${r.m.name}</td><td>${r.pos}</td><td>${r.gp}</td><td>${avg(r.pts, r.gp)}</td><td>${avg(r.reb, r.gp)}</td><td>${avg(r.ast, r.gp)}</td></tr>`).join('')}</tbody></table></div>
     <pre class="share" id="share">${esc(share)}</pre>
-    <div class="row"><button class="btn ghost small" id="copy" type="button">Copy result</button><button class="btn" id="again" type="button">Play again</button>${S.ranked ? '<button class="btn ghost small" id="toboard" type="button">Leaderboard</button>' : ''}<span class="note" id="copied" aria-live="polite"></span></div>
+    <div class="row"><button class="btn" id="shareit" type="button">Share</button><button class="btn ghost" id="again" type="button">Play again</button><button class="btn ghost small" id="copy" type="button">Copy result</button>${S.ranked ? '<button class="btn ghost small" id="toboard" type="button">Leaderboard</button>' : ''}<span class="note" id="copied" aria-live="polite"></span></div>
   </section>`;
   app.querySelector('#again').onclick = () => newGame(false);
   const tb = app.querySelector('#toboard'); if (tb) tb.onclick = () => { S = { phase: 'board' }; render(); };
+  const done = t => app.querySelector('#copied').textContent = t;
+  /* Share opens the phone's own share sheet (Messages, AirDrop, contacts...); where there isn't one, it copies instead */
+  app.querySelector('#shareit').onclick = () => {
+    const data = { title: 'Poké Hoops', text: dare, url: SITE };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch(() => {}); // closing the sheet rejects; nothing to do
+    else app.querySelector('#copy').click();
+  };
   app.querySelector('#copy').onclick = () => {
-    const done = t => app.querySelector('#copied').textContent = t;
     navigator.clipboard.writeText(share).then(() => done('Copied'), () => {
       const r = document.createRange(); r.selectNodeContents(app.querySelector('#share'));
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Selected. Press Ctrl/Cmd+C to copy.');
