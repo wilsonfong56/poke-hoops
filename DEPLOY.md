@@ -53,6 +53,12 @@ Ranked starts used to require a Cloudflare Turnstile token. It was removed becau
 - Fire drill: Actions -> Site monitor -> Run workflow -> tick "Fire drill". It opens a `[Drill]` issue, the fixer comments, and the next real check closes it.
 - Minutes: about 4 runs a day (~120 a month) plus incidents, far inside the private-repo free 2,000.
 
+## Breakout-day email (added 2026-10-15)
+The API Worker runs `src/alerts.ts` every hour at :05 (`[triggers]` in `api/wrangler.toml`). When today's visitors so far reach **at least 100 and at least 2x the average of the previous 7 days with visits**, it emails Wilson once (the `alerts` table, migration 0007, records each send). Production only: staging has no `send_email` binding and `crons = []`.
+- Needs Email Routing on pokehoops.net with Wilson's address as a verified destination (the binding can only send to verified addresses, which is free), and the secret `ALERT_TO` set to that address: `cd api && wrangler secret put ALERT_TO` (global wrangler). Without the secret it skips quietly.
+- Sends from `alerts@pokehoops.net` (the binding allows no other sender). Thresholds: `BREAKOUT_MIN_VISITORS`, `BREAKOUT_MULTIPLE` in `src/alerts.ts`.
+- Each run logs its counts as one JSON line (`wrangler tail poke-hoops-api`). Test locally: `npx wrangler dev --test-scheduled --var ALERT_TO:you@example.com`, then `curl "http://localhost:8787/__scheduled?cron=5+*+*+*+*"` (local sends are simulated and written under `.wrangler/tmp/email`).
+
 ## Engineer and QA workflows (added 2026-10-14)
 The engineer and QA from `docs/team/` run as GitHub Actions, not as desktop bots, because a token stored on the Grok bot computer is readable by every bot there. Credentials stay in GitHub and each job declares its own permissions.
 - **Start:** label an issue `ready` (only Wilson's label counts). `.github/workflows/engineer.yml`: Claude builds the change in a job with a **read-only** token, then a job with no AI checks that `scripts/ci.sh` passed and nothing under `.github/` changed, pushes branch `agent/issue-<n>-<run>`, opens a PR into `dev` labelled `needs-review`, starts CI on it and wakes QA.

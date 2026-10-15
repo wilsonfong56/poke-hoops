@@ -3,6 +3,7 @@
 import data from '../../data/pokemon.json';
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from 'obscenity';
 import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon, type RerollKind } from './rules';
+import { checkBreakout } from './alerts';
 
 export interface Env {
   DB: D1Database;
@@ -11,6 +12,8 @@ export interface Env {
   DAILY_RUNS_PER_IP: string;    // ranked runs one network can start per day
   WRITE_LIMIT: RateLimit;       // every POST, per IP per minute
   START_LIMIT: RateLimit;       // run starts, per IP per minute
+  ALERT_EMAIL?: SendEmail;      // production only: breakout-day email (src/alerts.ts)
+  ALERT_TO?: string;            // secret: the verified address that email goes to
 }
 
 const MONS = (data as { mons: Mon[] }).mons;
@@ -312,5 +315,9 @@ export default {
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
     return out;
+  },
+  // Hourly (wrangler.toml [triggers]): email Wilson the first time a day's visitors break out.
+  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+    console.log(JSON.stringify(await checkBreakout(env)));
   },
 };

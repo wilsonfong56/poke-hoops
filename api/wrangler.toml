@@ -17,6 +17,15 @@ database_name = "poke-hoops"
 database_id = "2d079b8c-9fd4-46b8-9a8a-53df3bf60c73"
 migrations_dir = "migrations"
 
+# Breakout-day email (src/alerts.ts): hourly check, sends only to a verified Email Routing destination.
+# Secret: ALERT_TO (the address; `wrangler secret put ALERT_TO`). Staging has neither, so it never emails.
+[triggers]
+crons = ["5 * * * *"]
+
+[[send_email]]
+name = "ALERT_EMAIL"
+allowed_sender_addresses = ["alerts@pokehoops.net"]
+
 # Per-IP rate limits (period must be 10 or 60 seconds). A full ranked run is about 13 POSTs.
 [[ratelimits]]
 name = "WRITE_LIMIT"
@@ -34,6 +43,7 @@ simple = { limit = 10, period = 60 }
 [env.staging]
 workers_dev = false
 preview_urls = false
+triggers = { crons = [] }   # no breakout emails from staging
 
 [env.staging.vars]
 ALLOWED_ORIGIN = "https://dev.pokehoops.net"
