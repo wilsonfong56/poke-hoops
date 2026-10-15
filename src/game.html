@@ -7,10 +7,10 @@
 <meta property="og:title" content="Draft a Pokémon starting five">  <!-- no "Poké Hoops:" prefix: apps strip a leading site name and leave the rest lowercase -->
 <meta property="og:description" content="Draft five Pokémon across nine generations into a basketball starting five, then win four playoff series. Ranked daily with a global leaderboard.">
 <meta property="og:url" content="https://pokehoops.net/">
-<meta property="og:image" content="https://pokehoops.net/og.png">
+<meta property="og:image" content="https://pokehoops.net/og.png?v=2">  <!-- bump ?v= when the image changes: apps cache previews by image address -->
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Poké Hoops: Blaziken, Inteleon, Mewtwo, Bewear and Rillaboom lined up on a basketball court in jerseys">
+<meta property="og:image:alt" content="Poké Hoops: Greninja, Gengar, Lucario, Garchomp and Snorlax lined up on a basketball court">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#c2362f">
 <link rel="icon" href="__ICON_SVG__" type="image/svg+xml">
@@ -93,6 +93,8 @@ dialog.help::backdrop { background: rgb(18 22 43 / .55) }
 
 /* home */
 .hero { padding-block: 28px 8px; display: grid; gap: 18px }
+.hero .showcase-cap { margin: -6px 0 0; max-width: none; width: 100%; text-align: center; font-family: var(--cond); font-size: 14px; letter-spacing: .06em; color: var(--muted) }
+.showcase-cap b { color: var(--ink) }
 .eyebrow { font-family: var(--cond); font-weight: 700; letter-spacing: .2em; text-transform: uppercase; font-size: 13px; color: var(--gold) }
 .hero h1 { font-family: var(--display); font-size: clamp(34px, 8vw, 58px); line-height: 1.02; color: var(--ink) }
 .hero h1 span { color: var(--jersey) }
@@ -319,10 +321,10 @@ const GENS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const REGION = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const TYPE_COLOR = { normal: '#9a9a78', fire: '#e0702b', water: '#4f7fe0', electric: '#d6aa12', grass: '#5ea83a', ice: '#5fb8b8', fighting: '#b0322a', poison: '#94409a', ground: '#c49a48', flying: '#8a78dc', psychic: '#e8507c', bug: '#8e9c1c', rock: '#a8902e', ghost: '#634e8a', dragon: '#6034e8', dark: '#634e40', steel: '#8a8aa8', fairy: '#d0709a' };
 const ROUNDS = [
-  { key: 'Play-In', bo: 1, target: 75 },
-  { key: 'Quarterfinal', bo: 3, target: 79 },
-  { key: 'Semifinal', bo: 5, target: 82 },
-  { key: 'Final', bo: 7, target: 85 },
+  { key: 'Play-In', bo: 1, target: 74 },
+  { key: 'Quarterfinal', bo: 3, target: 78 },
+  { key: 'Semifinal', bo: 5, target: 81 },
+  { key: 'Final', bo: 7, target: 84 },
 ];
 const PICKS_PER_SPIN = 6;
 /* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
@@ -355,7 +357,7 @@ const ABILITY = {
   pressure: { name: 'Pressure', text: 'The player guarding them plays 5 OVR worse' },
   weather: { name: 'Weather', text: 'Teammates who share a type get +3 OVR' },
   fortress: { name: 'Fortress', text: 'Your team takes no type disadvantage in the playoffs' },
-  captain: { name: 'Captain', text: '+2 chemistry, and no penalty for stacking legendaries' },
+  captain: { name: 'Captain', text: '+2 chemistry' },
 };
 const abilityOf = m => m.leg ? ABILITY_OF_TYPE[m.types[0]] : null;
 const abilityLine = m => { const a = ABILITY[abilityOf(m)]; return a ? `<div class="abil"><b>★ ${a.name}</b> · ${a.text}</div>` : ''; };
@@ -379,22 +381,27 @@ function bestAssign(team) {
 }
 
 /* chemistry: what makes five Pokémon a team */
+/* Chemistry points scale with how hard an outcome is to get: 0 for something at least half of drafted teams get,
+   then +0.5 for every halving of how many teams get it (measured over 100,000 drafts, 2026-10-14).
+   Mirrored in api/src/rules.ts. */
+const TYPE_BONUS = { 8: .5, 9: 1.5, 10: 3.5 };          // different types on the floor (26% / 5.9% / 0.47% of teams reach)
+const REPEAT_PENALTY = { 3: -1, 4: -2.5 };               // repeated types, 4+ counts as 4 (12% / 1.9% of teams have that many)
+const REGION_BONUS = { 3: 1, 4: 3, 5: 5.5 };             // most teammates from one region (10% / 0.6% / 0.01%)
 function chemistry(lineup) {
   const items = [];
-  const types = new Set(lineup.flatMap(m => m.types));
-  const div = Math.min(3, Math.max(-2, types.size - 6));
-  if (div) items.push([div, div > 0 ? `${types.size} different types on the floor` : `Only ${types.size} types, easy to scheme against`]);
+  const typeCount = {}; lineup.forEach(m => m.types.forEach(t => typeCount[t] = (typeCount[t] || 0) + 1));
+  const types = Object.keys(typeCount), repeats = types.filter(t => typeCount[t] > 1);
+  const repeated = repeats.reduce((a, t) => a + typeCount[t] - 1, 0);
+  if (TYPE_BONUS[types.length]) items.push([TYPE_BONUS[types.length], `${types.length} different types on the floor`]);
+  const rp = REPEAT_PENALTY[Math.min(4, repeated)];
+  if (rp) items.push([rp, `${repeated} repeated types (${repeats.map(t => `${t} ×${typeCount[t]}`).join(', ')}), easy to scheme against`]);
   const gens = {}; lineup.forEach(m => gens[m.gen] = (gens[m.gen] || 0) + 1);
-  const pairs = Object.values(gens).reduce((a, c) => a + c * (c - 1) / 2, 0);
-  if (pairs) items.push([Math.min(2, pairs * .5), `${REGION[+Object.entries(gens).sort((a, b) => b[1] - a[1])[0][0] - 1]} teammates know each other`]);
+  const [topGen, most] = Object.entries(gens).sort((a, b) => b[1] - a[1])[0];
+  if (REGION_BONUS[most]) items.push([REGION_BONUS[most], `${most} ${REGION[+topGen - 1]} teammates know each other`]);
   const captains = lineup.filter(m => abilityOf(m) === 'captain');
   if (captains.length) items.push([2 * captains.length, `${captains.map(m => m.name).join(' and ')} run${captains.length > 1 ? '' : 's'} the huddle (Captain)`]);
-  const legs = lineup.filter(m => m.leg).length;
-  if (legs >= 3 && !captains.length) items.push([-(legs - 2) * 1.5, `${legs} legendaries fighting over shots`]);
-  const bigs = lineup.filter(m => m.h >= 15).length;
-  if (bigs === 0) items.push([-2, 'No one over 4\'11", you get crushed on the boards']);
-  const tiny = lineup.find(m => m.h <= 4);
-  if (tiny && lineup.indexOf(tiny) === 0) items.push([1, `${tiny.name} is impossible to pick up full court`]);
+  if (!lineup.some(m => m.h >= 15)) items.push([-2, 'No one over 4\'11", you get crushed on the boards']);
+  if (lineup[0].h <= 4) items.push([3.5, `${lineup[0].name} is impossible to pick up full court`]);
   const total = Math.round(items.reduce((a, [v]) => a + v, 0) * 10) / 10;
   return { total, items };
 }
@@ -425,7 +432,9 @@ function mult(atk, defTypes) { return defTypes.reduce((x, t) => x * ((EFF[atk] |
 function edge(a, b) {
   const off = Math.max(...a.types.map(t => mult(t, b.types)));
   const def = Math.max(...b.types.map(t => mult(t, a.types)));
-  return Math.log2(off) - Math.log2(def); /* +1 = you hit them 2x harder than they hit you */
+  /* an immunity (x0) counts like a double resist (x0.25): log2(0) is -Infinity, which used to decide the whole game
+     and showed "Types +Infinity" (or NaN, an automatic loss, when both teams had one) */
+  return Math.log2(Math.max(off, .25)) - Math.log2(Math.max(def, .25)); /* +1 = you hit them 2x harder than they hit you */
 }
 
 /* ---------- rng ---------- */
@@ -523,11 +532,17 @@ function home() {
   S = null; chips();
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   const dailyDone = store.get('daily', null) === utcDay();
-  /* the game's own best lineup for these five, PG to C (same as the link-preview image) */
-  const showcase = ['Inteleon', 'Mewtwo', 'Blaziken', 'Bewear', 'Rillaboom'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  /* the lineup on top: yesterday's #1 ranked team, or this fixed five (same as the link-preview image) until it loads */
+  const fallback = ['Greninja', 'Gengar', 'Lucario', 'Garchomp', 'Snorlax'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
+  const lineupHtml = five => five.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('');
+  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const cached = store.get('showcase', null);
+  const known = cached && cached.day === yesterday && cached.ids.every(id => BY_ID[id]) ? cached : null;
+  const captionHtml = c => `Yesterday's #1: <b>${esc(c.name)}</b> · ${(+c.rating).toFixed(1)} OVR`;
   app.innerHTML = `
   <section class="hero">
-    <div class="lineup" aria-hidden="true">${showcase.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('')}</div>
+    <div class="lineup" id="showcase" aria-hidden="true">${lineupHtml(known ? known.ids.map(id => BY_ID[id]) : fallback)}</div>
+    <p class="showcase-cap" id="showcase-cap" ${known ? '' : 'hidden'}>${known ? captionHtml(known) : ''}</p>
     <span class="eyebrow">Nine generations · one starting five</span>
     <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
     <p>Spin a generation, then draft one Pokémon from it at an open position. Do that five times, then take your team through four playoff series against random opponents that get stronger every round.</p>
@@ -552,6 +567,17 @@ function home() {
   app.querySelector('#play').onclick = () => newGame(false);
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board' }; render(); };
+  /* yesterday's board never changes, so it's fetched once per day and remembered */
+  if (!known) api(`/api/leaderboard?day=${yesterday}`).then(d => {
+    const e = Array.isArray(d.entries) ? d.entries[0] : null;
+    const five = e ? POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]) : [];
+    if (!e || !five.every(Boolean) || !Number.isFinite(+e.rating)) return;
+    const c = { day: yesterday, ids: five.map(m => m.id), rating: +e.rating, name: typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five) };
+    store.set('showcase', c);
+    const box = document.getElementById('showcase'), cap = document.getElementById('showcase-cap');
+    if (S !== null || !box) return; // the player already left the home screen
+    box.innerHTML = lineupHtml(five); cap.innerHTML = captionHtml(c); cap.hidden = false;
+  }, () => {});
 }
 
 /* ---------- draft ---------- */
@@ -1036,7 +1062,13 @@ function openHelp() {
     <tr><td>C</td><td>Size, HP and Defense</td></tr>
   </table>
   <p>A Pokémon stays at the position you drafted it at, so think ahead: taking a great center in round 1 means every later big has to play somewhere else.</p>
-  <p><b>Chemistry</b> adds or takes away points: many different types (+), teammates from the same region (+), a very small point guard (+), nobody taller than 4'11" (−), and three or more legendaries (−, unless one is a Captain).</p>
+  <p><b>Chemistry</b> adds or takes away points, and the harder something is to pull off, the more it's worth:</p>
+  <ul>
+    <li><b>Different types</b> (each type on the team counted once, both types of a dual-type included): 8 is +0.5, 9 is +1.5, all 10 is +3.5.</li>
+    <li><b>Repeated types</b> (the same type on more than one player): one or two are free, 3 repeats is −1, 4 or more is −2.5.</li>
+    <li><b>One region:</b> 3 teammates from the same region is +1, 4 is +3, all 5 is +5.5.</li>
+    <li>Each <b>Captain</b> legendary is +2. A point guard 1'4" or shorter is +3.5. Nobody taller than 4'11" is −2.</li>
+  </ul>
   <p>Your team's <b>OVR</b> is its <b>Ratings</b> (the average of each Pokémon's rating at its position) plus chemistry plus abilities. It decides who's favoured in each game, and it's your score in the ranked daily.</p>
   <h3>3 · Playoffs</h3>
   <p>${ROUNDS.map(r => `${r.key} (best of ${r.bo})`).join(', then ')}. Opponents get stronger every round. Each position is a matchup, and a Pokémon whose type hits its opponent hard gets a <b>type edge</b>. Higher OVR and more type edges mean better odds, but upsets happen. Play each game yourself or press <b>Sim the series</b>.</p>

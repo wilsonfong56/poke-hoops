@@ -21,7 +21,7 @@ d.text((64, 222), 'Draft a Pokémon five. Win the title.', font=F('BarlowCondens
 
 # the starting five in the game's own best positions (PG to C), standing on the court
 mons = {m['name']: m['id'] for m in json.load(open(f'{here}/data/pokemon.json'))['mons']}
-five = [('Inteleon', 'PG'), ('Mewtwo', 'SG'), ('Blaziken', 'SF'), ('Bewear', 'PF'), ('Rillaboom', 'C')]
+five = [('Greninja', 'PG'), ('Gengar', 'SG'), ('Lucario', 'SF'), ('Garchomp', 'PF'), ('Snorlax', 'C')]
 slot, x0 = 214, 70
 for i, (name, num) in enumerate(five):
     sp = Image.open(f'{here}/data/sprites/{mons[name]}.png').convert('RGBA')

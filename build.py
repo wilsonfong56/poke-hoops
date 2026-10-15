@@ -26,6 +26,11 @@ import sys
 PROD = '--prod' in sys.argv
 api_base = '' if PROD else os.environ.get('POKE_API', 'http://localhost:8787')
 html = html.replace("/*__API__*/'http://localhost:8787'", json.dumps(api_base))
+# Build stamp: the commit this page was built from, so a deploy can be confirmed by polling the live page for it.
+import subprocess
+commit = os.environ.get('WORKERS_CI_COMMIT_SHA') or subprocess.run(
+    ['git', 'rev-parse', 'HEAD'], cwd=here, capture_output=True, text=True).stdout.strip() or 'unknown'
+html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8">\n<meta name="build" content="{commit[:12]}">', 1)
 os.makedirs(f'{here}/dist', exist_ok=True)
 open(f'{here}/dist/index.html', 'w').write(html)
 shutil.copyfile(f'{here}/src/og.png', f'{here}/dist/og.png')  # link-preview image (tools/make_og.py draws it)
