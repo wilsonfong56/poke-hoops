@@ -2,12 +2,14 @@
 // Counts ranked players only: free play never touches the server.
 import { execFileSync } from 'node:child_process';
 
-function query(sql) {
+function query(sql, tries = 3) {
   let out;
   try {
     out = execFileSync('./node_modules/.bin/wrangler',
       ['d1', 'execute', 'poke-hoops', '--remote', '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (e) {
+    // "fetch failed" is Wrangler timing out on a slow network (connections sometimes take 5-20 s on shared Wi-Fi), so try again
+    if (tries > 1 && /fetch failed/.test(e.stdout ?? '')) { console.error('Network hiccup reaching Cloudflare, retrying...'); return query(sql, tries - 1); }
     // wrangler prints its error as JSON on stdout; show the reason and the usual fixes instead of a stack trace.
     let reason = 'unknown error';
     try { const err = JSON.parse(e.stdout).error; reason = [err.text, ...(err.notes ?? []).map(n => n.text)].join(' '); } catch {}
