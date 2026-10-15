@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read   # to record main's commit for the guard
       issues: write
       pull-requests: read
     outputs:
@@ -39,7 +40,9 @@ jobs:
           else
             echo "branch=agent/issue-$ISSUE-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"; echo "mode=new" >> "$GITHUB_OUTPUT"
           fi
-          echo "main=$(gh api repos/$GH_REPO/commits/main -q .sha)" >> "$GITHUB_OUTPUT"
+          main=$(gh api "repos/$GH_REPO/commits/main" -q .sha)
+          [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "Couldn't read main's commit: $main"; exit 1; }
+          echo "main=$main" >> "$GITHUB_OUTPUT"
           gh issue edit "$ISSUE" --add-label in-progress --remove-label ready
           gh issue comment "$ISSUE" --body "The engineer started on this ($([ -n "$open" ] && echo "reworking $open" || echo "new branch")). Run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
 
@@ -227,7 +230,9 @@ jobs:
       - name: Guard - main must be untouched
         if: always()
         run: |
-          if [ -n "$MAIN_BEFORE" ] && [ "$(gh api repos/$GH_REPO/commits/main -q .sha)" != "$MAIN_BEFORE" ]; then
+          now=$(gh api "repos/$GH_REPO/commits/main" -q .sha)
+          [[ "$MAIN_BEFORE" =~ ^[0-9a-f]{40}$ && "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "Guard couldn't read main (before: '$MAIN_BEFORE', now: '$now')"; exit 1; }
+          if [ "$now" != "$MAIN_BEFORE" ]; then
             gh issue comment "$ISSUE" --body "Warning: main changed while the engineer was running. If you didn't merge anything yourself, check the latest commits on main right away."
             exit 1
           fi

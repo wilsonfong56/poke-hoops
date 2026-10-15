@@ -560,7 +560,7 @@ function home() {
     <div class="statline">
       <div><b>${st.played}</b>Runs</div>
       <div><b>${st.titles}</b>Titles</div>
-      <div><b>${st.best >= 0 ? (st.best === 4 ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best finish</div>
+      <div><b>${st.bestDay === utcDay() && st.best >= 0 ? (st.best === 4 ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best today</div>
       <div><b>${st.streak}</b>Title streak</div>
     </div>
   </section>`;
@@ -899,6 +899,7 @@ function finish(champ) {
   const reached = champ ? 4 : S.results.length - 1;
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   st.played++; if (champ) { st.titles++; st.streak++; } else st.streak = 0;
+  if (st.bestDay !== utcDay()) { st.best = -1; st.bestDay = utcDay(); }  // best finish resets each UTC day, like the ranked board
   st.best = Math.max(st.best, reached);
   store.set('stats', st);
   render();
