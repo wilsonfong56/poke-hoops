@@ -552,7 +552,7 @@ function home() {
       <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
       <button class="btn ghost small" id="lb" type="button">Leaderboard</button>
     </div>
-    <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.</p>
+    <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.${dailyDone ? ' <b id="nextdaily"></b>' : ''}</p>
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
@@ -568,6 +568,18 @@ function home() {
   app.querySelector('#play').onclick = () => newGame(false);
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board' }; render(); };
+  /* countdown to the next daily (midnight UTC); stops once the player leaves home, and re-renders home when it unlocks */
+  const nd = app.querySelector('#nextdaily');
+  if (nd) {
+    const tick = () => {
+      if (!nd.isConnected) return clearInterval(timer);
+      const left = Date.parse(utcDay() + 'T00:00:00Z') + 864e5 - Date.now();
+      if (store.get('daily', null) !== utcDay()) { clearInterval(timer); if (S === null) render(); return; }
+      const h = Math.floor(left / 36e5), m = Math.floor(left % 36e5 / 6e4);
+      nd.textContent = `Next daily in ${h ? h + 'h ' : ''}${m}m.`;
+    };
+    const timer = setInterval(tick, 3e4); tick();
+  }
   /* yesterday's board never changes, so it's fetched once per day and remembered */
   if (!known) api(`/api/leaderboard?day=${yesterday}`).then(d => {
     const e = Array.isArray(d.entries) ? d.entries[0] : null;
@@ -792,9 +804,13 @@ function boxScore(L, pts) {
 /* ---------- bracket ---------- */
 function ladderHtml() {
   return `<div class="ladder">${ROUNDS.map((r, i) => {
-    const res = S.results[i];
-    const cls = res ? (res.won ? 'won' : 'lost') : i === S.round && S.phase === 'bracket' ? 'cur' : '';
-    return `<div class="rung ${cls}"><div class="t">${r.key} · Bo${r.bo}</div><div class="s">${res ? `${res.won ? 'W' : 'L'} ${res.w}-${res.l}` : i === S.round && S.phase === 'bracket' ? 'Up next' : '—'}</div></div>`;
+    const res = S.results[i], cur = !res && i === S.round && S.phase === 'bracket';
+    /* the series being played: count only games already shown, so a game still being revealed isn't spoiled */
+    const seen = cur ? S.opp.games.filter(g => !(g === S.live && !g.revealed)) : [];
+    const w = seen.filter(g => g.win).length, l = seen.length - w, need = Math.ceil(r.bo / 2);
+    const cls = res ? (res.won ? 'won' : 'lost') : cur ? (w === need ? 'won' : l === need ? 'lost' : 'cur') : '';
+    const status = res ? `${res.won ? 'W' : 'L'} ${res.w}-${res.l}` : !cur ? '—' : w === need ? `W ${w}-${l}` : l === need ? `L ${w}-${l}` : seen.length ? `Series ${w}-${l}` : 'Up next';
+    return `<div class="rung ${cls}"><div class="t">${r.key} · Bo${r.bo}</div><div class="s">${status}</div></div>`;
   }).join('')}</div>`;
 }
 function sideHtml(name, L, meta) {
@@ -914,11 +930,11 @@ function done() {
   const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, OVR ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
     S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
-    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
+    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}\nhttps://pokehoops.net`;  // the link is what brings a friend in
   app.innerHTML = `
   <section class="phase">
-    <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
-      <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg</span>
+    <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
+      <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg · ${avg(mvp.reb, mvp.gp)} rpg · ${avg(mvp.ast, mvp.gp)} apg</span>
       ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · OVR ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
     <h2 style="font-family:var(--cond);font-size:22px">Playoff stats</h2>
