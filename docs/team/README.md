@@ -14,7 +14,7 @@ Wilson is the sole founder. Four AI agents work like a small product team, plus 
 ## Where each agent runs
 
 - **Product lead and growth:** Grok desktop bots, with no credentials (they draft and read public pages; Wilson pastes in stats and files issues).
-- **Engineer and QA:** GitHub Actions workflows running Claude, because the Grok bot computer can't hold a credential for one bot alone. Label an issue `ready` and the rest happens on its own up to `ready-to-ship`. The Grok "Engineer" and "QA" bots are unused. How it works and what it can't do: `DEPLOY.md`, "Engineer and QA workflows".
+- **Engineer and QA:** GitHub Actions workflows running Claude, because the Grok bot computer can't hold a credential for one bot alone. Label an issue `ready` and the rest happens on its own up to `ready-to-ship`. (Grok Engineer and QA bots were created on 2026-10-14 and deleted the same day.) How it works and what it can't do: `DEPLOY.md`, "Engineer and QA workflows".
 
 ## Rules every agent follows
 
@@ -45,7 +45,7 @@ The workflow uses these labels on issues and PRs (create them once in GitHub):
 
 ## Setting the team up
 
-`bot-builder-prompt.md` is one prompt for a bot that creates bots: what to create, each bot's access, the coordination rules, a test task per bot, and all four charters word for word. It copies the charters, so after editing a charter, change the task section at the top of `bot-builder-prompt.md` if needed and rebuild the charter part:
+`bot-builder-prompt.md` is one prompt for a bot that creates bots (written for all four agents; only the product lead and growth run as Grok bots now): what to create, each bot's access, the coordination rules, a test task per bot, and all four charters word for word. It copies the charters, so after editing a charter, change the task section at the top of `bot-builder-prompt.md` if needed and rebuild the charter part:
 
 ```
 cd docs/team && { sed '/^The four charters follow/q' bot-builder-prompt.md; for f in product-lead engineer qa-release growth; do echo; echo "---"; echo; sed '1s/^# \(.*\): charter$/# Charter: \1/' $f.md; done; } > /tmp/prompt.md && mv /tmp/prompt.md bot-builder-prompt.md
