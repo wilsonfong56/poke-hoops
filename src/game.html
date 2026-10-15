@@ -930,7 +930,7 @@ function done() {
   const share = `Poké Hoops${S.teamName ? ` · ${S.teamName}` : ''} ${S.ranked ? `Ranked daily ${S.ranked.day}: #${S.ranked.rank}, OVR ${(+S.ranked.rating).toFixed(1)}` : ''}\n` +
     S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ') + '\n' +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
-    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}`;
+    `\n${champ ? '🏆 Champions' : 'Out in the ' + label}\nMVP: ${mvp.m.name}\nhttps://pokehoops.net`;  // the link is what brings a friend in
   app.innerHTML = `
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>

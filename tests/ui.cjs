@@ -110,6 +110,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(/Daily rank #\d+ · OVR [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
   check(banner.includes(`OVR ${shownPower}`), `server score matches the OVR shown while setting positions (${shownPower})`);
   check(p.$('#share').textContent.includes('Ranked daily') && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
+  check(p.$('#share').textContent.trim().endsWith('https://pokehoops.net'), 'share text ends with the link to the site');
   p.click(p.$('#toboard'));
   await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
   check(!!p.$('.lb'), `leaderboard lists today's teams (${p.$$('.lb-row').length} rows)`);
