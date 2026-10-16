@@ -10,11 +10,12 @@ export interface Env {
 }
 
 async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
-  if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
+  const range = url.searchParams.get('range') ?? 'day';
+  if (req.method === 'GET' && url.pathname === '/api/leaderboard' && (range === 'day' || range === 'week')) { // any other range goes straight to the API's 400
     // Edge cache on a normalized key, so junk query strings can't force a database read.
     const day = url.searchParams.get('day') ?? new Date().toISOString().slice(0, 10);
     // Keyed on this deployment's own address, so staging and production never share a cached leaderboard.
-    const key = new Request(`https://${env.CANONICAL}/api/leaderboard?day=${encodeURIComponent(day)}`);
+    const key = new Request(`https://${env.CANONICAL}/api/leaderboard?day=${encodeURIComponent(day)}&range=${range}`);
     const cache = caches.default;
     const hit = await cache.match(key);
     if (hit) {
