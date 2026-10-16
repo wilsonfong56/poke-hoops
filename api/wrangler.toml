@@ -5,6 +5,12 @@ compatibility_date = "2025-09-01"
 workers_dev = false
 preview_urls = false
 
+# Share cards (src/card.ts) draw from pre-rendered sprites and fonts, bundled as raw bytes.
+[[rules]]
+type = "Data"
+globs = ["**/*.bin"]
+fallthrough = false
+
 # Production values. `wrangler dev` overrides these from .dev.vars (see .dev.vars.example).
 [vars]
 ALLOWED_ORIGIN = "https://pokehoops.net"   # writes must come from this page (comma-separate for more)

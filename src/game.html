@@ -937,11 +937,13 @@ function done() {
     : champ ? `I drafted a Pokémon starting five and went ${gw}-${gl} to win the title 🏆 Think you can win it all?`
     : S.results.length === 1 ? `My Pokémon starting five got knocked out in the Play-In. Think you can do better?`
     : `My Pokémon starting five went ${gw}-${gl} and lost in the ${label}. Think you can win it all?`;
-  const SITE = 'https://pokehoops.net';
+  /* a ranked run links to its own page (/s/<run>), whose preview shows this team as a picture; free play isn't saved,
+     so it links to the game, tagged so stats can count visits from shares */
+  const link = S.ranked ? `${location.origin}/s/${S.ranked.runId}` : 'https://pokehoops.net/?ref=share';
   const share = `${dare}\n` +
     `${S.teamName ? S.teamName + ': ' : ''}${S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
-    `\nMVP: ${mvp.m.name}\n${SITE}`;
+    `\nMVP: ${mvp.m.name}\n${link}`;
   app.innerHTML = `
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
@@ -959,7 +961,7 @@ function done() {
   const done = t => app.querySelector('#copied').textContent = t;
   /* Share opens the phone's own share sheet (Messages, AirDrop, contacts...); where there isn't one, it copies instead */
   app.querySelector('#shareit').onclick = () => {
-    const data = { title: 'Poké Hoops', text: dare, url: SITE };
+    const data = { title: 'Poké Hoops', text: dare, url: link };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch(() => {}); // closing the sheet rejects; nothing to do
     else app.querySelector('#copy').click();
   };
@@ -1075,9 +1077,20 @@ if (location.hostname.startsWith('dev.')) {
   document.body.appendChild(badge);
 }
 
+/* where this visit came from, for stats: a ?ref= tag on a link we posted (?ref=reddit, ?ref=card from a share card),
+   else the site that linked here. The tag is taken out of the address bar so links people copy don't carry it. */
+const visitSource = (() => {
+  const u = new URL(location.href), ref = u.searchParams.get('ref');
+  if (ref !== null) { u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  const tag = (ref || '').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40);
+  if (/^[a-z0-9]/.test(tag)) return tag;
+  try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h && h !== location.hostname) return h.slice(0, 40); } catch {}
+  return null;
+})();
+
 /* count this browser once per day as a visitor (fire and forget; the game never waits on it) */
 if (store.get('visited', null) !== utcDay()) {
-  api('/api/visit', {}).then(() => store.set('visited', utcDay()), () => {});
+  api('/api/visit', visitSource ? { source: visitSource } : {}).then(() => store.set('visited', utcDay()), () => {});
 }
 
 /* ---------- how to play (numbers come from the game's own settings so the guide can't drift) ---------- */

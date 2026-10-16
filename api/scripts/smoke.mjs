@@ -72,7 +72,7 @@ async function playRun({ cheat } = {}) {
     check(twice.status === 409, `can't submit the same run twice (${twice.status})`);
     const again = await call('/api/runs', { playerId });
     check(again.status === 409, `one ranked run per player per day (${again.status})`);
-    return withScore.data;
+    return { ...withScore.data, runId: start.data.runId };
   }
   return (await call(`${run}/submit`, { playerId, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) })).data;
 }
@@ -84,6 +84,9 @@ check(foreign.status === 403, `a write from another website is refused (${foreig
 const visitor = crypto.randomUUID();
 const v1 = await call('/api/visit', { playerId: visitor }), v2 = await call('/api/visit', { playerId: visitor });
 check(v1.status === 200 && v2.status === 200, `a visit is recorded, and repeating it is harmless (${v1.status}, ${v2.status})`);
+const vSrc = await call('/api/visit', { playerId: crypto.randomUUID(), source: 'reddit' });
+const vJunk = await call('/api/visit', { playerId: crypto.randomUUID(), source: '<script>alert(1)</script>' });
+check(vSrc.status === 200 && vJunk.status === 200, `a visit can say where it came from, and a junk source is dropped, not an error (${vSrc.status}, ${vJunk.status})`);
 const vBad = await call('/api/visit', { playerId: 'not-a-uuid' });
 check(vBad.status === 400, `a visit with a bad id is refused (${vBad.status})`);
 const probe = await playRun({ cheat: 'probe' });
@@ -109,5 +112,32 @@ check(week.status === 200 && week.data.range === 'week' && week.data.from === si
 check(week.data.entries.length >= board.data.entries.length && week.data.entries.every(e => e.day >= sixAgo && e.day <= today), `the week board holds today's runs and only days in range (${week.data.entries.length} teams)`);
 check(week.data.entries.every((e, i) => i === 0 || e.rating <= week.data.entries[i - 1].rating), 'the week board is sorted high to low');
 check((await call(`/api/leaderboard?range=year`)).status === 400, 'an unknown range is refused (400)');
+
+// Share pages: /api/share/<run> (data), /api/share/<run>/card.png (the link-preview picture), and on the site /s/<run>.
+const sh = await call(`/api/share/${probe.runId}`);
+check(sh.status === 200 && sh.data.teamName === 'Smoke Test Squad' && sh.data.ids.length === 5 && sh.data.rank >= 1 && sh.data.of >= 9 && sh.data.rating === probe.rating,
+  `a finished run's share data has its team, OVR and rank (#${sh.data.rank} of ${sh.data.of})`);
+const card = await fetch(`${BASE}/api/share/${probe.runId}/card.png`);
+const cardBytes = new Uint8Array(await card.arrayBuffer());
+check(card.status === 200 && card.headers.get('content-type') === 'image/png' && cardBytes[1] === 0x50 && cardBytes[2] === 0x4e && cardBytes[3] === 0x47 && cardBytes.length > 5000,
+  `the share card is a PNG (${card.status}, ${cardBytes.length} bytes)`);
+const w = new DataView(cardBytes.buffer);
+check(w.getUint32(16) === 1200 && w.getUint32(20) === 630, `the share card is 1200x630 (${w.getUint32(16)}x${w.getUint32(20)})`);
+check((await call(`/api/share/${crypto.randomUUID()}`)).status === 404, 'an unknown run has no share page (404)');
+const unfinished = await call('/api/runs', { playerId: crypto.randomUUID() });
+check((await call(`/api/share/${unfinished.data.runId}`)).status === 404, 'an unfinished run has no share page (404)');
+const page = await fetch(`${BASE}/s/${probe.runId}`);
+if ((page.headers.get('content-type') ?? '').startsWith('text/html')) {  // only the site serves /s/ pages, not the bare API
+  const htmlText = await page.text();
+  check(page.status === 200 && htmlText.includes(`/s/${probe.runId}.png"`) && htmlText.includes('Smoke Test Squad') && htmlText.includes('summary_large_image'),
+    'the share page carries the team and its card as the link-preview image');
+  check(/img-src 'self'/.test(page.headers.get('content-security-policy') ?? '') && !/script-src/.test(page.headers.get('content-security-policy') ?? ''),
+    `the share page has its own policy: images from this site, no scripts (${page.headers.get('content-security-policy')})`);
+  const pic = await fetch(`${BASE}/s/${probe.runId}.png`);
+  check(pic.status === 200 && pic.headers.get('content-type') === 'image/png' && pic.headers.get('cross-origin-resource-policy') === 'cross-origin',
+    `the site serves the card, embeddable by other sites (${pic.status}, ${pic.headers.get('cross-origin-resource-policy')})`);
+  const gone = await fetch(`${BASE}/s/${crypto.randomUUID()}`);
+  check(gone.status === 404 && (await gone.text()).includes('Play Poké Hoops'), `an unknown share page is a 404 that still links to the game (${gone.status})`);
+} else console.log('      (skipped /s/ page checks: this address is the bare API, not the site)');
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

@@ -43,6 +43,19 @@ async function draftRounds(p, n, { reroll } = {}) {
   }
 }
 (async () => {
+  // where a visit came from: a ?ref= tag is sent with the day's visit, then taken out of the address bar
+  {
+    const sent = [];
+    const dom = new JSDOM(base, { url: new URL('?ref=Reddit&x=1', SITE).href, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+      w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true });
+      w.fetch = (u, o = {}) => { sent.push([String(u), o.body]); return Promise.resolve({ ok: true, status: 200, json: async () => ({}) }); };
+      w.localStorage.setItem('ph:player', JSON.stringify(crypto.randomUUID())); // older jsdom has no crypto.randomUUID for the page to make one
+    } });
+    let visit;
+    for (let i = 0; i < 120 && !(visit = sent.find(([u]) => u.endsWith('/api/visit'))); i++) await sleep(25);
+    check(visit && JSON.parse(visit[1]).source === 'reddit', `a ?ref= tag is sent as the visit's source (${visit ? visit[1] : JSON.stringify(sent)})`);
+    check(dom.window.location.search === '?x=1', `the ref tag is removed from the address bar, other parameters kept (${dom.window.location.search})`);
+  }
   // 0. home screen and the how-to-play guide
   {
     const p0 = page(crypto.randomUUID());
@@ -110,12 +123,13 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(/Daily rank #\d+ · OVR [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
   check(banner.includes(`OVR ${shownPower}`), `server score matches the OVR shown while setting positions (${shownPower})`);
   check(/#\d+ on today's Poké Hoops daily/.test(p.$('#share').textContent) && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
-  check(p.$('#share').textContent.trim().endsWith('https://pokehoops.net'), 'share text ends with the link to the site');
+  const runLink = new RegExp(`${p.w.location.origin}/s/[0-9a-f-]{36}$`);
+  check(runLink.test(p.$('#share').textContent.trim()), `share text ends with the link to this run's own page (${p.$('#share').textContent.trim().split('\n').pop()})`);
   check(/^I'm #\d+ on today's Poké Hoops daily with a team OVR of [\d.]+\. Think you can draft a better five\?/.test(p.$('#share').textContent), `share text opens with the ranked dare (${p.$('#share').textContent.split('\n')[0]})`);
   let shared = null;
   Object.defineProperty(p.w.navigator, 'share', { value: d => { shared = d; return Promise.resolve(); }, configurable: true });
   p.click(p.$('#shareit'));
-  check(shared && shared.url === 'https://pokehoops.net' && shared.text === p.$('#share').textContent.split('\n')[0], `Share opens the share sheet with the dare and the link (${shared && shared.url})`);
+  check(shared && runLink.test(shared.url) && shared.text === p.$('#share').textContent.split('\n')[0], `Share opens the share sheet with the dare and the link (${shared && shared.url})`);
   p.click(p.$('#toboard'));
   await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'leaderboard');
   check(!!p.$('.lb'), `leaderboard lists today's teams (${p.$$('.lb-row').length} rows)`);

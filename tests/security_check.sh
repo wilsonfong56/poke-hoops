@@ -46,6 +46,9 @@ check "link preview: Open Graph image tag present"     'grep -q "<meta property=
 check "link preview: og.png may be shown on other sites (CORP cross-origin)" 'curl -sI "$S/og.png" | tr "A-Z" "a-z" | grep -q "cross-origin-resource-policy: cross-origin"'
 check "the page itself stays same-origin only (CORP)"   'grep -qF "cross-origin-resource-policy: same-origin" <<<"$H"'
 check "link preview: og.png is served as a PNG"          '[ "$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "$S/og.png")" = "200 image/png" ]'
+check "an unknown share page is a 404"                 '[ "$(code "$S/s/00000000-0000-4000-8000-000000000000")" = 404 ]'
+check "share pages allow no scripts (their own CSP)"    'curl -sI "$S/s/00000000-0000-4000-8000-000000000000" | tr "A-Z" "a-z" | grep "^content-security-policy" | grep -q "img-src .self." && ! curl -sI "$S/s/00000000-0000-4000-8000-000000000000" | tr "A-Z" "a-z" | grep "^content-security-policy" | grep -q script-src'
+check "a share page path can't reach other API routes"  '[ "$(code "$S/s/../api/leaderboard.png")" != 200 ] && [ "$(code "$S/s/not-a-run.png")" = 404 ]'
 check "page calls the API on its own origin" 'grep -q "const API = \"\";" "$TMP/page.html"'
 
 echo "== API: writes only from the page"
