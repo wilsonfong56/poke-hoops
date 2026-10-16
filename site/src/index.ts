@@ -31,20 +31,27 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Pro
   return env.API.fetch(req);
 }
 
-/* ---------- share pages: /s/<runId> and its card /s/<runId>.png ----------
-   What a shared ranked run links to. Link previews (iMessage, Discord, X, Reddit) show the card; a person who taps
-   through sees it too, with one button into the game (tagged ?ref=card so stats can count share-card visits). */
-const SHARE = /^\/s\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.png)?$/;
+/* ---------- share pages: /s/<runId> (a ranked run) and /f/<PG>-<SG>-<SF>-<PF>-<C> (a free-play five) ----------
+   What a shared result links to; each has its card at the same path + .png. Link previews (iMessage, Discord, X,
+   Reddit) show the card; a person who taps through sees it too, with one button into the game (tagged ?ref=card or
+   ?ref=free-card so stats can count share-card visits). */
+const SHARE = /^\/(s|f)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{1,4}(?:-\d{1,4}){4})(\.png)?$/;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // The share page has no script and shows one image from this site, so it gets its own, tighter policy.
 const SHARE_CSP = ["default-src 'none'", "img-src 'self'", "style-src 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join('; ');
 type Share = { day: string; rating: number; teamName: string | null; rank: number; of: number; final: boolean };
 
-async function sharePage(req: Request, env: Env, ctx: ExecutionContext, id: string, png: boolean): Promise<Response> {
-  const apiUrl = `https://${env.CANONICAL}/api/share/${id}${png ? '/card.png' : ''}`;
+const notFound = () => html(404, 'Poké Hoops', `
+  <h1>That result isn't here</h1><p>The link may be wrong, or the run was never finished.</p>
+  <a class="btn" href="/?ref=card">Play Poké Hoops</a>`, '');
+
+async function sharePage(req: Request, env: Env, ctx: ExecutionContext, kind: string, id: string, png: boolean): Promise<Response> {
+  const free = kind === 'f';
+  if (free !== /^\d{1,4}(?:-\d{1,4}){4}$/.test(id)) return notFound(); // /s/ takes a run id, /f/ five Pokémon ids
+  const apiUrl = `https://${env.CANONICAL}/api/${free ? 'team' : 'share'}/${id}${png ? '/card.png' : ''}`;
   if (png) {
-    const key = new Request(`https://${env.CANONICAL}/s/${id}.png`);
+    const key = new Request(`https://${env.CANONICAL}/${kind}/${id}.png`);
     const hit = await caches.default.match(key);
     if (hit) {
       // As with the leaderboard, cached copies come back with the zone's 4-hour browser TTL; browsers recheck in 5 minutes.
@@ -57,36 +64,42 @@ async function sharePage(req: Request, env: Env, ctx: ExecutionContext, id: stri
     return res;
   }
   const res = await env.API.fetch(new Request(apiUrl));
-  const site = `https://${env.CANONICAL}`;
-  if (!res.ok) {
-    return html(res.status === 404 ? 404 : 502, 'Poké Hoops', `
-      <h1>That result isn't here</h1><p>The link may be wrong, or the run was never finished.</p>
-      <a class="btn" href="/?ref=card">Play Poké Hoops</a>`, '');
+  if (!res.ok) return res.status === 404 ? notFound() : html(502, 'Poké Hoops', '<h1>Something went wrong</h1><a class="btn" href="/">Play Poké Hoops</a>', '');
+  const site = `https://${env.CANONICAL}`, ref = free ? 'free-card' : 'card';
+  let kicker, who, title, line;
+  const ovr = (await res.clone().json() as { rating: number }).rating.toFixed(1);
+  if (free) {
+    kicker = 'Poké Hoops · free play';
+    who = `Team OVR ${ovr}`;
+    title = `A Pokémon starting five with a team OVR of ${ovr}`;
+    line = `A Pokémon starting five drafted in free play, with a team OVR of <b>${ovr}</b>.`;
+  } else {
+    const d = await res.json() as Share;
+    const date = new Date(d.day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    kicker = `Poké Hoops daily · ${date}`;
+    who = d.teamName ?? 'A Poké Hoops five';
+    title = `${who}: #${d.rank} of ${d.of} on the ${date} daily`;
+    line = `${d.final ? 'Finished' : 'Currently'} <b>#${d.rank} of ${d.of}</b> with a team OVR of <b>${ovr}</b>.`;
   }
-  const d = await res.json() as Share;
-  const date = new Date(d.day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const who = d.teamName ?? 'A Poké Hoops five';
-  const standing = `#${d.rank} of ${d.of} on the ${date} daily`;
-  const title = `${who}: ${standing}`;
-  const blurb = `Team OVR ${d.rating.toFixed(1)}. Draft a Pokémon starting five and see if you can beat it.`;
+  const blurb = `Team OVR ${ovr}. Draft a Pokémon starting five and see if you can beat it.`;
   const meta = `
 <meta name="description" content="${esc(blurb)}">
 <meta property="og:site_name" content="Poké Hoops">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(blurb)}">
-<meta property="og:url" content="${site}/s/${id}">
-<meta property="og:image" content="${site}/s/${id}.png">
+<meta property="og:url" content="${site}/${kind}/${id}">
+<meta property="og:image" content="${site}/${kind}/${id}.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(`${who}'s starting five, ${standing}`)}">
+<meta property="og:image:alt" content="${esc(`${title}: the five Pokémon standing on a court`)}">
 <meta name="twitter:card" content="summary_large_image">`;
   return html(200, title, `
-    <p class="kick">Poké Hoops daily · ${esc(date)}</p>
+    <p class="kick">${esc(kicker)}</p>
     <h1>${esc(who)}</h1>
-    <p>${d.final ? 'Finished' : 'Currently'} <b>#${d.rank} of ${d.of}</b> with a team OVR of <b>${d.rating.toFixed(1)}</b>.</p>
-    <img src="/s/${id}.png" width="1200" height="630" alt="${esc(`${who}'s starting five`)}">
-    <a class="btn" href="/?ref=card">Draft your five</a>
+    <p>${line}</p>
+    <img src="/${kind}/${id}.png" width="1200" height="630" alt="${esc(`${who}: the starting five`)}">
+    <a class="btn" href="/?ref=${ref}">Draft your five</a>
     <p class="note">A new daily every day at midnight UTC. Free to play, no sign-up.</p>`, meta);
 }
 
@@ -126,13 +139,13 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     const sh = req.method === 'GET' || req.method === 'HEAD' ? url.pathname.match(SHARE) : null;
-    const res = sh ? await sharePage(req, env, ctx, sh[1], !!sh[2])
+    const res = sh ? await sharePage(req, env, ctx, sh[1], sh[2], !!sh[3])
       : url.pathname.startsWith('/api/') ? await api(req, env, ctx, url) : await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(securityHeaders as Record<string, string>)) out.headers.set(k, v);
     if (sh) out.headers.set('Content-Security-Policy', SHARE_CSP);
     // Link-preview images are shown inside other sites (Reddit, Discord, iMessage), so they must be embeddable.
-    if (url.pathname === '/og.png' || sh?.[2]) out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    if (url.pathname === '/og.png' || sh?.[3]) out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     if (env.STAGING) out.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return out;
   },

@@ -62,7 +62,7 @@ const sources = query(`
 if (sources.length) {
   console.log('\nWhere visitors came from, last 7 days (one count per browser per day):');
   const label = s => s === '' ? '(not known: typed it in, an app link, or a site that hides it)'
-    : s === 'card' ? 'card  (tapped through from a shared result)' : s === 'share' ? 'share  (a shared free-play result)' : s;
+    : s === 'card' ? 'card  (tapped through from a shared result)' : s === 'free-card' ? 'free-card  (tapped through from a shared free-play team)' : s;
   for (const r of sources) console.log(`  ${String(r.visitors).padStart(5)}  ${label(r.source)}`);
 }
 console.log(`

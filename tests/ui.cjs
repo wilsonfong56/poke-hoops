@@ -204,6 +204,11 @@ async function draftRounds(p, n, { reroll } = {}) {
   p = page(crypto.randomUUID(), 'http://localhost:9');
   p.click(p.$('#play')); await draftRounds(p, 5);
   check(!!p.$('.matrix') && !p.msg(), 'free play works with no server and shows no warning');
+  p.click(p.$('#go'));
+  for (let k = 0; k < 12 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
+  const freeShare = p.$('#share').textContent.trim(), freeIds = p.w.eval('S.lineup.map(m => m.id).join("-")'), freeOvr = p.w.eval('teamPower(S.lineup).toFixed(1)');
+  check(freeShare.endsWith(`${p.w.location.origin}/f/${freeIds}`), `a free-play share links to the five's own page (${freeShare.split('\n').pop()})`);
+  check(freeShare.split('\n')[0].includes(`team OVR ${freeOvr}`) || freeShare.split('\n')[0].includes(`team OVR of ${freeOvr}`), `a free-play dare names the team's OVR (${freeShare.split('\n')[0]})`);
   console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

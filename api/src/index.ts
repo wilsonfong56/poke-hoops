@@ -315,6 +315,19 @@ async function route(req: Request, env: Env): Promise<Response> {
       headers: { 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', ...cache },
     });
   }
+  // GET /api/team/<PG>-<SG>-<SF>-<PF>-<C>[/card.png]: a free-play five (never saved), for its share page (/f/...).
+  // The server works out the OVR itself, so a link can pick the five but not the score.
+  const tm = url.pathname.match(/^\/api\/team\/(\d{1,4}(?:-\d{1,4}){4})(\/card\.png)?$/);
+  if (req.method === 'GET' && tm) {
+    const ids = tm[1].split('-').map(Number);
+    if (new Set(ids).size !== 5 || !ids.every(id => BY_ID.has(id))) throw new HttpError(404, 'That is not a team of five different Pokémon.');
+    const d = { free: true as const, ids, rating: teamPower(ids.map(id => BY_ID.get(id)!)) };
+    const cache = { 'Cache-Control': 'public, max-age=86400' };
+    if (!tm[2]) return json(d, 200, cache);
+    return new Response(await renderCard(cardAssets, d), {
+      headers: { 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', ...cache },
+    });
+  }
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
     return json(await leaderboard(env, url), 200, { 'Cache-Control': 'public, max-age=30' });
   }

@@ -126,6 +126,16 @@ check(w.getUint32(16) === 1200 && w.getUint32(20) === 630, `the share card is 12
 check((await call(`/api/share/${crypto.randomUUID()}`)).status === 404, 'an unknown run has no share page (404)');
 const unfinished = await call('/api/runs', { playerId: crypto.randomUUID() });
 check((await call(`/api/share/${unfinished.data.runId}`)).status === 404, 'an unfinished run has no share page (404)');
+// Free-play fives aren't saved: /api/team/<PG>-<SG>-<SF>-<PF>-<C> works out the OVR from the ids alone.
+const fiveIds = sh.data.ids.join('-');
+const team = await call(`/api/team/${fiveIds}`);
+check(team.status === 200 && team.data.free === true && team.data.rating === sh.data.rating,
+  `a free-play five gets the same OVR the server gave that lineup in ranked (${team.data.rating} vs ${sh.data.rating})`);
+const teamCard = await fetch(`${BASE}/api/team/${fiveIds}/card.png`);
+check(teamCard.status === 200 && teamCard.headers.get('content-type') === 'image/png', `a free-play five has a card (${teamCard.status})`);
+const dupe = sh.data.ids.slice(0, 4).concat(sh.data.ids[0]).join('-');
+check((await call(`/api/team/${dupe}`)).status === 404 && (await call('/api/team/1-2-3-4-99999')).status === 404 && (await call('/api/team/9999-9998-9997-9996-9995')).status === 404,
+  'a "five" with a repeat or a Pokémon that does not exist has no card (404)');
 const page = await fetch(`${BASE}/s/${probe.runId}`);
 if ((page.headers.get('content-type') ?? '').startsWith('text/html')) {  // only the site serves /s/ pages, not the bare API
   const htmlText = await page.text();
@@ -136,6 +146,12 @@ if ((page.headers.get('content-type') ?? '').startsWith('text/html')) {  // only
   const pic = await fetch(`${BASE}/s/${probe.runId}.png`);
   check(pic.status === 200 && pic.headers.get('content-type') === 'image/png' && pic.headers.get('cross-origin-resource-policy') === 'cross-origin',
     `the site serves the card, embeddable by other sites (${pic.status}, ${pic.headers.get('cross-origin-resource-policy')})`);
+  const freePage = await fetch(`${BASE}/f/${fiveIds}`), freeText = await freePage.text();
+  check(freePage.status === 200 && freeText.includes(`/f/${fiveIds}.png"`) && freeText.includes(`team OVR of ${sh.data.rating.toFixed(1)}`) && freeText.includes('ref=free-card'),
+    'a free-play share page shows the five and its OVR, and its button is tagged free-card');
+  const freePic = await fetch(`${BASE}/f/${fiveIds}.png`);
+  check(freePic.status === 200 && freePic.headers.get('cross-origin-resource-policy') === 'cross-origin', `the free-play card is served, embeddable (${freePic.status})`);
+  check((await fetch(`${BASE}/f/${probe.runId}`)).status === 404 && (await fetch(`${BASE}/s/${fiveIds}`)).status === 404, '/s/ takes only run ids and /f/ only five Pokémon ids');
   const gone = await fetch(`${BASE}/s/${crypto.randomUUID()}`);
   check(gone.status === 404 && (await gone.text()).includes('Play Poké Hoops'), `an unknown share page is a 404 that still links to the game (${gone.status})`);
 } else console.log('      (skipped /s/ page checks: this address is the bare API, not the site)');

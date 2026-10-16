@@ -2,7 +2,9 @@
 // Workers have no canvas or font library, so this copies pre-rendered pixels from card_assets.bin
 // (tools/make_card_assets.py) into a palette image and encodes the PNG itself. Same look as src/og.png.
 
-export type CardData = { teamName: string | null; day: string; rank: number; of: number; rating: number; ids: number[] };
+// A ranked run (team name, day, rank) or a free-play five (just the five and its OVR; free play isn't saved).
+export type CardData = { rating: number; ids: number[] } &
+  ({ free: true } | { free?: false; teamName: string | null; day: string; rank: number; of: number });
 type Glyph = [adv: number, x0: number, y0: number, w: number, h: number, off: number, len: number];
 type Sprite = [w: number, h: number, palette: number[], off: number, len: number];
 type Assets = { fonts: Record<string, Record<string, Glyph>>; sprites: Record<string, Sprite>; px: Uint8Array };
@@ -98,6 +100,12 @@ export function draw(a: Assets, d: CardData): Canvas {
   cv.rect(0, FLOOR, W, H, COURT);
   cv.rect(0, FLOOR - 2, W, FLOOR + 2, INK);
 
+  if (d.free) {
+    text(cv, a, 'kicker', 'POKÉ HOOPS  ·  FREE PLAY', 64, 48, GOLD, PAPER);
+    text(cv, a, 'name96', `Team OVR ${d.rating.toFixed(1)}`, 60, 82, JERSEY, PAPER);
+    text(cv, a, 'line', 'Think you can draft a better five?', 64, 220, INK, PAPER);
+    return five(cv, a, d.ids);
+  }
   const [y, m, day] = d.day.split('-').map(Number);
   text(cv, a, 'kicker', `POKÉ HOOPS DAILY  ·  ${MONTHS[m - 1]} ${day}, ${y}`, 64, 48, GOLD, PAPER);
   // The team name in the biggest size that fits; names a font can't draw (or no name) fall back to the rank.
@@ -108,9 +116,13 @@ export function draw(a: Assets, d: CardData): Canvas {
   else text(cv, a, 'name96', `Daily #${d.rank}`, 60, 82, JERSEY, PAPER);
   text(cv, a, 'line', `#${d.rank} of ${d.of}  ·  Team OVR ${d.rating.toFixed(1)}`, 64, 206, INK, PAPER);
   text(cv, a, 'dare', 'Think you can draft a better five?', 64, 272, MUTED, PAPER);
+  return five(cv, a, d.ids);
+}
 
+// The starting five standing on the court, PG to C, each over its position chip.
+function five(cv: Canvas, a: Assets, ids: number[]): Canvas {
   const slot = 214, x0 = 70;
-  d.ids.forEach((id, i) => {
+  ids.forEach((id, i) => {
     const cx = x0 + i * slot + (slot >> 1);
     sprite(cv, a, id, cx, 536, 200, 200);
     const tw = Math.round(width(a, 'chip', POS[i]));

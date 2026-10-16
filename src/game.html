@@ -933,13 +933,14 @@ function done() {
   const avg = (v, gp) => (v / gp).toFixed(1);
   /* the share leads with a dare (like 82-0's "I just went 64-18, think you can go 82-0?") and ends with the link, which is what brings a friend in */
   const gw = S.results.reduce((a, r) => a + r.w, 0), gl = S.results.reduce((a, r) => a + r.l, 0);
+  const ovr = teamPower(S.lineup).toFixed(1);  // the same OVR the server puts on the free-play share card
   const dare = S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
-    : champ ? `I drafted a Pokémon starting five and went ${gw}-${gl} to win the title 🏆 Think you can win it all?`
-    : S.results.length === 1 ? `My Pokémon starting five got knocked out in the Play-In. Think you can do better?`
-    : `My Pokémon starting five went ${gw}-${gl} and lost in the ${label}. Think you can win it all?`;
-  /* a ranked run links to its own page (/s/<run>), whose preview shows this team as a picture; free play isn't saved,
-     so it links to the game, tagged so stats can count visits from shares */
-  const link = S.ranked ? `${location.origin}/s/${S.ranked.runId}` : 'https://pokehoops.net/?ref=share';
+    : champ ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-${gl} to win the title 🏆 Think you can win it all?`
+    : S.results.length === 1 ? `My Pokémon starting five (team OVR ${ovr}) got knocked out in the Play-In. Think you can do better?`
+    : `My Pokémon starting five (team OVR ${ovr}) went ${gw}-${gl} and lost in the ${label}. Think you can win it all?`;
+  /* the link's preview shows this team as a picture: a ranked run has its own page (/s/<run>) with its rank; free play
+     isn't saved, so its page (/f/<PG>-<SG>-<SF>-<PF>-<C>) is built from the five ids, and the server works out the OVR */
+  const link = `${location.origin}/${S.ranked ? 's/' + S.ranked.runId : 'f/' + S.lineup.map(m => m.id).join('-')}`;
   const share = `${dare}\n` +
     `${S.teamName ? S.teamName + ': ' : ''}${S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
