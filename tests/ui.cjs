@@ -209,6 +209,21 @@ async function draftRounds(p, n, { reroll } = {}) {
   const freeShare = p.$('#share').textContent.trim(), freeIds = p.w.eval('S.lineup.map(m => m.id).join("-")'), freeOvr = p.w.eval('teamPower(S.lineup).toFixed(1)');
   check(freeShare.endsWith(`${p.w.location.origin}/f/${freeIds}`), `a free-play share links to the five's own page (${freeShare.split('\n').pop()})`);
   check(freeShare.split('\n')[0].includes(`team OVR ${freeOvr}`) || freeShare.split('\n')[0].includes(`team OVR of ${freeOvr}`), `a free-play dare names the team's OVR (${freeShare.split('\n')[0]})`);
+  check(p.w.document.querySelectorAll('.ladder .rung').length === 5, 'the bracket has the NBA rounds: Play-In plus four best-of-7');
+  check(freeShare.split('\n')[0].includes('16-0'), `the dare names the 16-0 perfect run (${freeShare.split('\n')[0]})`);
+  const playIn = p.w.eval('S.results.length === 1');
+  check(playIn || p.$('.banner').textContent.includes('Playoff record'), 'the results banner shows the playoff record');
+
+  // 6. a perfect run: every game won (playGame re-rolled until it's a win) must go through all five rounds and read 16-0
+  p = page(crypto.randomUUID(), 'http://localhost:9');
+  p.click(p.$('#play')); await draftRounds(p, 5);
+  p.w.eval('{ const orig = playGame; window.playGame = (a, b) => { let g; do g = orig(a, b); while (!g.win); return g; }; }');
+  p.click(p.$('#go'));
+  for (let k = 0; k < 20 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
+  const perfectBanner = p.$('.banner') ? p.$('.banner').textContent : '';
+  check(p.w.eval('S.results.length') === 5 && perfectBanner.includes('Champions'), `a run that wins every game plays all five rounds before the title (${p.w.eval('S.results.length')} rounds)`);
+  check(perfectBanner.includes('Playoff record 16-0'), `a perfect run's banner reads 16-0 (${perfectBanner.replace(/\s+/g, ' ').trim().slice(0, 90)})`);
+  check(p.$('#share').textContent.includes('went 16-0 through the playoffs'), "a perfect run's dare says 16-0");
   console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
