@@ -20,7 +20,7 @@ screens = {
     'playbyplay': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.teamName = 'Galar Embers'; S.opp = makeOpp(1); render(); document.querySelector('#play1').click(); document.querySelector('#skip').click(); document.querySelector('.pbp').scrollIntoView();",
     'leaderboard': (
         "const ids = n => n.map(x => MONS.find(m => m.name === x).id);"
-        "const row = (rank, rating, name, five) => { const [pg, sg, sf, pf, c] = ids(five); return { rank, rating, team_name: name, pg_id: pg, sg_id: sg, sf_id: sf, pf_id: pf, c_id: c }; };"
+        "const row = (rank, rating, name, five) => { const [pg, sg, sf, pf, c] = ids(five); return { rank, rating, team_name: name, day: new Date(Date.now() - (rank % 4) * 864e5).toISOString().slice(0, 10), pg_id: pg, sg_id: sg, sf_id: sf, pf_id: pf, c_id: c }; };"
         "api = async () => ({ day: utcDay(), entries: ["
         "row(1, 92.4, 'Paldea Monarchs', ['Greninja','Gengar','Lucario','Garchomp','Snorlax']),"
         "row(2, 89.4, null, ['Zacian','Moltres','Xurkitree','Dragonite','Cetitan']),"
@@ -38,6 +38,8 @@ screens = {
         "setTimeout(() => document.querySelectorAll('.side [data-mon]')[1].click(), 300);"),
     'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
 }
+screens['leaderboard-week'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'week' }; render();")  # the This week tab, as opened from home
+assert screens['leaderboard-week'] != screens['leaderboard']
 screens['share'] = screens['results'] + " document.querySelector('#share').scrollIntoView();"  # the share text and the Share button, below the stats
 os.makedirs(out, exist_ok=True)
 site = tempfile.mkdtemp()

@@ -253,16 +253,20 @@ async function visit(env: Env, req: Request) {
   return { ok: true };
 }
 
-/* GET /api/leaderboard?day=YYYY-MM-DD -> top 100, ties share a rank. Cacheable for 30s; the site Worker
-   (site/src/index.ts) holds it in Cloudflare's edge cache. */
+/* GET /api/leaderboard?day=YYYY-MM-DD[&range=week] -> top 100, ties share a rank. range=week covers the 7 UTC days
+   ending on `day` and says which day each team played. Cacheable for 30s; the site Worker (site/src/index.ts)
+   holds it in Cloudflare's edge cache. */
 async function leaderboard(env: Env, url: URL) {
   const day = url.searchParams.get('day') ?? today();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'day must look like 2026-10-09.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new HttpError(400, 'day must look like 2026-10-09.');
+  const range = url.searchParams.get('range') ?? 'day';
+  if (range !== 'day' && range !== 'week') throw new HttpError(400, 'range must be day or week.');
+  const from = range === 'week' ? new Date(Date.parse(day) - 6 * 864e5).toISOString().slice(0, 10) : day;
   const { results } = await env.DB.prepare(
-    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, rating, team_name, pg_id, sg_id, sf_id, pf_id, c_id
-       FROM runs WHERE day = ? AND status = 'done' ORDER BY rating DESC LIMIT 100`,
-  ).bind(day).all();
-  return { day, entries: results };
+    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, rating, team_name, day, pg_id, sg_id, sf_id, pf_id, c_id
+       FROM runs WHERE day BETWEEN ? AND ? AND status = 'done' ORDER BY rating DESC LIMIT 100`,
+  ).bind(from, day).all();
+  return { day, range, from, entries: results };
 }
 
 async function route(req: Request, env: Env): Promise<Response> {

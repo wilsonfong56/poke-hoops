@@ -134,6 +134,16 @@ async function draftRounds(p, n, { reroll } = {}) {
     const back = p.$$('#lbody ol.lb'); const k = back[back.length - 1].querySelectorAll('.lb-row').length;
     check(k === 5 && p.$('#lb-more').textContent.includes('Show all'), `Show less collapses back to the top 5 (${k} rows)`);
   }
+  const pressed = () => p.$('.lb-tabs [aria-pressed="true"]')?.textContent;
+  check(pressed() === 'Today', `after a ranked run the board opens on Today (${pressed()})`);
+  p.click(p.$('.lb-tabs [data-view="week"]'));
+  await p.until(() => pressed() === 'This week' && !p.$('#lbody').textContent.includes('Loading'), 'week board');
+  const weekRows = p.$$('#lbody .lb-row');
+  check(weekRows.length > 0 && weekRows.every(r => /^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(r.querySelector('.lb-day')?.textContent || '')), `This week lists teams with the day each played (${weekRows.length} rows)`);
+  check(!!p.$('#lbody .lb-row.me .lb-day') || p.$('#lbody').textContent.includes('will show up within 30 seconds'), 'your run is marked on the week board too');
+  p.click(p.$('.lb-tabs [data-view="today"]'));
+  await p.until(() => pressed() === 'Today' && !p.$('#lbody').textContent.includes('Loading'), 'today board again');
+  check(!p.$('#lbody .lb-day'), 'Today shows no day labels');
   check(!p.errors.length, 'no script errors on the ranked path');
 
   // 2. second ranked attempt the same day
@@ -172,6 +182,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   await sleep(100);
   check(!p.$('#spin'), 'clicking Ranked daily again still does not start an unranked "daily"');
   p.click(p.$('#home-btn')); p.click(p.$('#lb'));
+  check(p.$('.lb-tabs [aria-pressed="true"]')?.textContent === 'This week', 'Leaderboard from home opens on This week');
   await p.until(() => !p.$('#lbody').textContent.includes('Loading'), 'board error');
   check(p.$('#lbody').textContent.includes('Could not reach'), 'leaderboard says the server is unreachable instead of hanging');
 

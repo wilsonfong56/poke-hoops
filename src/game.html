@@ -272,6 +272,10 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .lb-row.m3 .lb-rank { background: var(--bronze); border-color: var(--bronze); color: var(--jersey-ink) }
 .lb-name { font-family: var(--cond); font-weight: 800; font-size: 19px; line-height: 1.15; overflow-wrap: anywhere }
 .lb-name .you { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--jersey-ink); background: var(--jersey); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle }
+.lb-name .lb-day { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle }
+.lb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
+.lb-tabs button { padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase }
+.lb-tabs button[aria-pressed="true"] { background: var(--jersey); color: var(--jersey-ink) }
 .lb-five { display: grid; grid-template-columns: repeat(5, minmax(0, 56px)); gap: 4px; margin-top: 4px }
 .lb-power { text-align: right; font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums }
 .lb-power small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase }
@@ -567,7 +571,7 @@ function home() {
   </section>`;
   app.querySelector('#play').onclick = () => newGame(false);
   app.querySelector('#daily').onclick = () => newGame(true);
-  app.querySelector('#lb').onclick = () => { S = { phase: 'board' }; render(); };
+  app.querySelector('#lb').onclick = () => { S = { phase: 'board', view: 'week' }; render(); };
   /* countdown to the next daily (midnight UTC); stops once the player leaves home, and re-renders home when it unlocks */
   const nd = app.querySelector('#nextdaily');
   if (nd) {
@@ -969,22 +973,29 @@ function done() {
 
 /* ---------- leaderboard ---------- */
 async function board() {
-  const day = utcDay();
+  const day = utcDay(), week = S.view === 'week';
+  const shortDay = d => d === day ? 'Today' : new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
   app.innerHTML = `
   <section class="phase">
-    <div class="phase-head"><h2>Daily leaderboard</h2><span class="note">${day} · resets at midnight UTC</span></div>
-    <div id="lbody"><p class="note">Loading today's ranked runs…</p></div>
+    <div class="phase-head"><h2>Leaderboard</h2><span class="note">${week ? 'Best ranked teams of the last 7 days' : `${day} · resets at midnight UTC`}</span></div>
+    <div class="lb-tabs" role="group" aria-label="Leaderboard range">
+      <button type="button" data-view="week" aria-pressed="${week}">This week</button>
+      <button type="button" data-view="today" aria-pressed="${!week}">Today</button>
+    </div>
+    <div id="lbody"><p class="note">Loading ranked runs…</p></div>
     <div class="row"><button class="btn" id="back" type="button">Back</button></div>
   </section>`;
   app.querySelector('#back').onclick = () => { S = null; render(); };
+  app.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => { if (b.dataset.view !== S.view) { S.view = b.dataset.view; board(); } });
   const body = app.querySelector('#lbody');
   let d;
-  try { d = await api(`/api/leaderboard?day=${day}`); }
+  try { d = await api(`/api/leaderboard?day=${day}${week ? '&range=week' : ''}`); }
   catch (e) { body.innerHTML = `<p class="note">${esc(e.message)} Try again in a minute.</p>`; return; }
+  if (S === null || S.phase !== 'board' || (S.view === 'week') !== week) return; // the player switched tab or left while this loaded
   const mine = store.get('lastDaily', null);
   /* keep only well-formed rows: numbers for rank and rating, and five Pokémon this page knows */
   d.entries = (Array.isArray(d.entries) ? d.entries : []).filter(e => POS.every(p => BY_ID[e[p.toLowerCase() + '_id']]) && Number.isFinite(+e.rank) && Number.isFinite(+e.rating));
-  const isMine = e => mine && mine.day === day && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
+  const isMine = e => mine && mine.day === (week ? e.day : day) && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
   const missing = mine && mine.day === day && !d.entries.some(isMine);
   const five = e => POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]);
   const myRow = d.entries.find(isMine);
@@ -994,7 +1005,7 @@ async function board() {
       <li class="lb-row ${me ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
         <div class="lb-rank" aria-label="Rank ${e.rank}">${e.rank}</div>
         <div style="min-width:0">
-          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}</div>
+          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}${week && e.day ? `<span class="lb-day">${shortDay(e.day)}</span>` : ''}</div>
           <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
         </div>
         <div class="lb-power">${(+e.rating).toFixed(1)}<small>OVR</small></div>
@@ -1002,16 +1013,16 @@ async function board() {
   /* your team, pinned above the board: its row if it's in today's list (top 100), else a row built from this browser's copy */
   const beyond = missing && d.entries.length >= 100 && mine.rating < +d.entries[d.entries.length - 1].rating;
   const pinned = myRow ? rowHtml(myRow, true)
-    : beyond ? rowHtml({ rank: '100+', rating: mine.rating, team_name: mine.name, ...Object.fromEntries(POS.map((p, i) => [p.toLowerCase() + '_id', mine.ids[i]])) }, true)
+    : beyond ? rowHtml({ rank: '100+', rating: mine.rating, team_name: mine.name, day: mine.day, ...Object.fromEntries(POS.map((p, i) => [p.toLowerCase() + '_id', mine.ids[i]])) }, true)
     : '';
   const draw = all => {
     body.innerHTML = d.entries.length ? `
-    ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? 'Today' : 'Top ' + TOP}</h3>` : ''}
+    ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? (week ? 'This week' : 'Today') : 'Top ' + TOP}</h3>` : ''}
     ${missing && !beyond ? `<p class="note">Your run (OVR ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}
     <ol class="lb">${(all ? d.entries : d.entries.slice(0, TOP)).map(e => rowHtml(e, isMine(e))).join('')}</ol>
     ${d.entries.length > TOP ? `<button class="lb-toggle" id="lb-more" type="button" aria-expanded="${all}">${all ? 'Show less ▴' : 'Show all ▾'}</button>` : ''}
     <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>`
-    : '<p class="note">No ranked runs yet today. Play the ranked daily to be first on the board.</p>';
+    : `<p class="note">No ranked runs yet ${week ? 'this week' : 'today'}. Play the ranked daily to be first on the board.</p>`;
     const more = body.querySelector('#lb-more');
     if (more) more.onclick = () => { draw(!all); if (all) body.scrollIntoView?.({ block: 'start' }); }; // collapsing: back to the top of the list
   };

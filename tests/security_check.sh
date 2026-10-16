@@ -59,6 +59,7 @@ check "unknown run is a 404, not an error"             '[ "$(post /api/runs/0000
 check "unknown API path is a 404"                      '[ "$(code "$S/api/admin")" = 404 ]'
 check "PUT/DELETE are not accepted"                    '[ "$(code -X PUT "$S/api/runs")" = 404 ] && [ "$(code -X DELETE "$S/api/runs")" = 404 ]'
 check "SQL-ish leaderboard day is refused (400)"       '[ "$(code "$S/api/leaderboard?day=1%27%20OR%201=1")" = 400 ]'
+check "unknown leaderboard range is refused (400)"    '[ "$(code "$S/api/leaderboard?range=year")" = 400 ]'
 check "error replies leak no stack traces or internals" '! curl -s -X POST "$S/api/runs" -H "Origin: $S" --data "not json" | grep -qiE "at |stack|sqlite|d1|worker"'
 
 echo "== Leaderboard"
