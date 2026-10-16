@@ -1,11 +1,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">  <!-- without this, phones render the desktop layout shrunk down -->
 <title>Poké Hoops</title>
-<meta name="description" content="Draft five Pokémon across nine generations into a basketball starting five, then win four playoff series. Ranked daily with a global leaderboard.">
+<meta name="description" content="Draft five Pokémon across nine generations into a basketball starting five, then play an NBA-style playoff run. Can you go 16-0? Ranked daily with a global leaderboard.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Poké Hoops">
 <meta property="og:title" content="Draft a Pokémon starting five">  <!-- no "Poké Hoops:" prefix: apps strip a leading site name and leave the rest lowercase -->
-<meta property="og:description" content="Draft five Pokémon across nine generations into a basketball starting five, then win four playoff series. Ranked daily with a global leaderboard.">
+<meta property="og:description" content="Draft five Pokémon across nine generations into a basketball starting five, then play an NBA-style playoff run. Can you go 16-0? Ranked daily with a global leaderboard.">
 <meta property="og:url" content="https://pokehoops.net/">
 <meta property="og:image" content="https://pokehoops.net/og.png?v=2">  <!-- bump ?v= when the image changes: apps cache previews by image address -->
 <meta property="og:image:width" content="1200">
@@ -170,14 +170,16 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .plus { color: var(--win); font-weight: 600 } .minus { color: var(--loss); font-weight: 600 }
 
 /* bracket + series */
-.ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.ladder { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
 .rung { border: 2px solid var(--line); border-radius: 8px; padding: 8px; font-family: var(--cond); text-align: center; min-width: 0 }
-.rung .t { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted) }
+.rung .t { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.rung .t + .t { font-size: 11px; letter-spacing: .08em }
 .rung .s { font-weight: 800; font-size: 16px; overflow-wrap: anywhere }
+.nw { white-space: nowrap }
 .rung.cur { border-color: var(--jersey); box-shadow: 0 0 0 2px var(--gold) }
 .rung.won { border-color: var(--win) } .rung.won .s { color: var(--win) }
 .rung.lost { border-color: var(--loss) } .rung.lost .s { color: var(--loss) }
-@media (max-width: 480px) { .ladder { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 480px) { .ladder { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: start }
 .side { background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0 }
 .side h3 { font-family: var(--cond); font-weight: 800; font-size: 19px; line-height: 1.1 }
@@ -325,12 +327,16 @@ const POS_NAME = { PG: 'Point Guard', SG: 'Shooting Guard', SF: 'Small Forward',
 const GENS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const REGION = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const TYPE_COLOR = { normal: '#9a9a78', fire: '#e0702b', water: '#4f7fe0', electric: '#d6aa12', grass: '#5ea83a', ice: '#5fb8b8', fighting: '#b0322a', poison: '#94409a', ground: '#c49a48', flying: '#8a78dc', psychic: '#e8507c', bug: '#8e9c1c', rock: '#a8902e', ghost: '#634e8a', dragon: '#6034e8', dark: '#634e40', steel: '#8a8aa8', fairy: '#d0709a' };
+/* the NBA format: a one-game Play-In, then four best-of-7 rounds, so a title takes 16 playoff wins and a perfect run is
+   16-0 (the Play-In isn't part of the playoff record, as in the NBA). Targets measured with tests/balance.cjs. */
 const ROUNDS = [
   { key: 'Play-In', bo: 1, target: 74 },
-  { key: 'Quarterfinal', bo: 3, target: 78 },
-  { key: 'Semifinal', bo: 5, target: 81 },
-  { key: 'Final', bo: 7, target: 84 },
+  { key: 'First Round', bo: 7, target: 78 },
+  { key: 'Second Round', bo: 7, target: 80 },
+  { key: 'Conf Finals', bo: 7, target: 82 },
+  { key: 'Finals', bo: 7, target: 84 },
 ];
+const TITLE_WINS = ROUNDS.slice(1).reduce((a, r) => a + Math.ceil(r.bo / 2), 0);  // 16
 const PICKS_PER_SPIN = 6;
 /* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
 const REROLLS = { gen: 1, mons: 2 };
@@ -550,7 +556,7 @@ function home() {
     <p class="showcase-cap" id="showcase-cap" ${known ? '' : 'hidden'}>${known ? captionHtml(known) : ''}</p>
     <span class="eyebrow">Nine generations · one starting five</span>
     <h1>Draft a Pokémon five. <span>Win the title.</span></h1>
-    <p>Spin a generation, then draft one Pokémon from it at an open position. Do that five times, then take your team through four playoff series against random opponents that get stronger every round.</p>
+    <p>Spin a generation, then draft one Pokémon from it at an open position. Do that five times, then take your team through the Play-In and four best-of-7 playoff rounds against opponents that get stronger every round.</p>
     <div class="row">
       <button class="btn" id="play" type="button">Play</button>
       <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
@@ -560,12 +566,12 @@ function home() {
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
-      <div class="step"><b>3 · Make the run</b><span>Play-In, then best-of-3, best-of-5 and best-of-7. Type matchups count.</span></div>
+      <div class="step"><b>3 · Make the run</b><span>Play-In, then four best-of-7 rounds. Go ${TITLE_WINS}-0 for a perfect run. Type matchups count.</span></div>
     </div>
     <div class="statline">
       <div><b>${st.played}</b>Runs</div>
       <div><b>${st.titles}</b>Titles</div>
-      <div><b>${st.bestDay === utcDay() && st.best >= 0 ? (st.best === 4 ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best today</div>
+      <div><b>${st.bestDay === utcDay() && st.best >= 0 ? (st.best === ROUNDS.length ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best today</div>
       <div><b>${st.streak}</b>Title streak</div>
     </div>
   </section>`;
@@ -814,7 +820,7 @@ function ladderHtml() {
     const w = seen.filter(g => g.win).length, l = seen.length - w, need = Math.ceil(r.bo / 2);
     const cls = res ? (res.won ? 'won' : 'lost') : cur ? (w === need ? 'won' : l === need ? 'lost' : 'cur') : '';
     const status = res ? `${res.won ? 'W' : 'L'} ${res.w}-${res.l}` : !cur ? '—' : w === need ? `W ${w}-${l}` : l === need ? `L ${w}-${l}` : seen.length ? `Series ${w}-${l}` : 'Up next';
-    return `<div class="rung ${cls}"><div class="t">${r.key} · Bo${r.bo}</div><div class="s">${status}</div></div>`;
+    return `<div class="rung ${cls}"><div class="t">${r.key}</div><div class="t">Best of ${r.bo}</div><div class="s">${status}</div></div>`;
   }).join('')}</div>`;
 }
 function sideHtml(name, L, meta) {
@@ -842,7 +848,7 @@ function bracket() {
     ${live ? pbpHtml(live, live.revealed) : ''}
     <div class="row">
       ${live && !live.revealed ? '<button class="btn ghost small" id="skip" type="button">Skip</button>'
-      : over ? `<button class="btn" id="next" type="button">${w === need ? (S.round === 3 ? 'Lift the trophy' : 'Next round') : 'See results'}</button>`
+      : over ? `<button class="btn" id="next" type="button">${w === need ? (S.round === ROUNDS.length - 1 ? 'Lift the trophy' : 'Next round') : 'See results'}</button>`
              : `<button class="btn" id="play1" type="button">${O.games.length ? `Play game ${O.games.length + 1}` : 'Tip off'}</button>
                 <button class="btn ghost small" id="simall" type="button">Sim the series</button>`}
       <span class="note">Series ${w}-${l}</span>
@@ -872,7 +878,7 @@ function bracket() {
   };
   const nx = app.querySelector('#next'); if (nx) nx.onclick = () => {
     S.results[S.round] = { won: w === need, w, l, opp: O.name };
-    if (w === need && S.round < 3) { S.round++; S.opp = makeOpp(S.round); bracket(); window.scrollTo({ top: 0 }); }
+    if (w === need && S.round < ROUNDS.length - 1) { S.round++; S.opp = makeOpp(S.round); bracket(); window.scrollTo({ top: 0 }); }
     else finish(w === need);
   };
 }
@@ -917,7 +923,7 @@ function gameHtml(g, i) {
 /* ---------- done ---------- */
 function finish(champ) {
   S.phase = 'done'; S.champ = champ;
-  const reached = champ ? 4 : S.results.length - 1;
+  const reached = champ ? ROUNDS.length : S.results.length - 1;
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   st.played++; if (champ) { st.titles++; st.streak++; } else st.streak = 0;
   if (st.bestDay !== utcDay()) { st.best = -1; st.bestDay = utcDay(); }  // best finish resets each UTC day, like the ranked board
@@ -932,19 +938,26 @@ function done() {
   const mvp = rows.slice().sort((a, b) => (b.pts + b.reb + b.ast) / b.gp - (a.pts + a.reb + a.ast) / a.gp)[0];
   const avg = (v, gp) => (v / gp).toFixed(1);
   /* the share leads with a dare (like 82-0's "I just went 64-18, think you can go 82-0?") and ends with the link, which is what brings a friend in */
-  const gw = S.results.reduce((a, r) => a + r.w, 0), gl = S.results.reduce((a, r) => a + r.l, 0);
+  /* the playoff record leaves out the Play-In, like the NBA's, so a perfect title run reads 16-0 */
+  const playoffs = S.results.slice(1), gw = playoffs.reduce((a, r) => a + r.w, 0), gl = playoffs.reduce((a, r) => a + r.l, 0);
+  const goPerfect = `Think you can go ${TITLE_WINS}-0?`;
+  const ovr = teamPower(S.lineup).toFixed(1);  // the same OVR the server puts on the free-play share card
   const dare = S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
-    : champ ? `I drafted a Pokémon starting five and went ${gw}-${gl} to win the title 🏆 Think you can win it all?`
-    : S.results.length === 1 ? `My Pokémon starting five got knocked out in the Play-In. Think you can do better?`
-    : `My Pokémon starting five went ${gw}-${gl} and lost in the ${label}. Think you can win it all?`;
-  const SITE = 'https://pokehoops.net';
+    : champ && !gl ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-0 through the playoffs 🏆 Perfect run. Can you match it?`
+    : champ ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-${gl} to win the title 🏆 ${goPerfect}`
+    : S.results.length === 1 ? `My Pokémon starting five (team OVR ${ovr}) got knocked out in the Play-In. ${goPerfect}`
+    : `My Pokémon starting five (team OVR ${ovr}) went ${gw}-${gl} and lost in the ${label}. ${goPerfect}`;
+  /* the link's preview shows this team as a picture: a ranked run has its own page (/s/<run>) with its rank; free play
+     isn't saved, so its page (/f/<PG>-<SG>-<SF>-<PF>-<C>) is built from the five ids, and the server works out the OVR */
+  const link = `${location.origin}/${S.ranked ? 's/' + S.ranked.runId : 'f/' + S.lineup.map(m => m.id).join('-')}`;
   const share = `${dare}\n` +
     `${S.teamName ? S.teamName + ': ' : ''}${S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
-    `\nMVP: ${mvp.m.name}\n${SITE}`;
+    `\nMVP: ${mvp.m.name}\n${link}`;
   app.innerHTML = `
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
+      ${playoffs.length ? `<span class="k"><span class="nw">Playoff record ${gw}-${gl}</span> · <span class="nw">${champ && !gl ? 'perfect run' : `a perfect run is ${TITLE_WINS}-0`}</span></span>` : ''}
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg · ${avg(mvp.reb, mvp.gp)} rpg · ${avg(mvp.ast, mvp.gp)} apg</span>
       ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · OVR ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
@@ -959,7 +972,7 @@ function done() {
   const done = t => app.querySelector('#copied').textContent = t;
   /* Share opens the phone's own share sheet (Messages, AirDrop, contacts...); where there isn't one, it copies instead */
   app.querySelector('#shareit').onclick = () => {
-    const data = { title: 'Poké Hoops', text: dare, url: SITE };
+    const data = { title: 'Poké Hoops', text: dare, url: link };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch(() => {}); // closing the sheet rejects; nothing to do
     else app.querySelector('#copy').click();
   };
@@ -1075,9 +1088,20 @@ if (location.hostname.startsWith('dev.')) {
   document.body.appendChild(badge);
 }
 
+/* where this visit came from, for stats: a ?ref= tag on a link we posted (?ref=reddit, ?ref=card from a share card),
+   else the site that linked here. The tag is taken out of the address bar so links people copy don't carry it. */
+const visitSource = (() => {
+  const u = new URL(location.href), ref = u.searchParams.get('ref');
+  if (ref !== null) { u.searchParams.delete('ref'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  const tag = (ref || '').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40);
+  if (/^[a-z0-9]/.test(tag)) return tag;
+  try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h && h !== location.hostname) return h.slice(0, 40); } catch {}
+  return null;
+})();
+
 /* count this browser once per day as a visitor (fire and forget; the game never waits on it) */
 if (store.get('visited', null) !== utcDay()) {
-  api('/api/visit', {}).then(() => store.set('visited', utcDay()), () => {});
+  api('/api/visit', visitSource ? { source: visitSource } : {}).then(() => store.set('visited', utcDay()), () => {});
 }
 
 /* ---------- how to play (numbers come from the game's own settings so the guide can't drift) ---------- */
@@ -1085,7 +1109,7 @@ const helpDlg = document.getElementById('help');
 function openHelp() {
   document.getElementById('help-body').innerHTML = `
   <h3>The goal</h3>
-  <p>Draft five Pokémon, one per basketball position, and win ${ROUNDS.length} playoff series in a row.</p>
+  <p>Draft five Pokémon, one per basketball position, get through the Play-In and win ${ROUNDS.length - 1} best-of-7 series. A perfect run is ${TITLE_WINS}-0.</p>
   <h3>1 · Draft</h3>
   <ul>
     <li>Press <b>Spin</b> to draw a generation, from I (Kanto) to IX (Paldea). You're offered ${PICKS_PER_SPIN} Pokémon from it; take one by tapping its rating at an open position.</li>

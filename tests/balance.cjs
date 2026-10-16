@@ -35,23 +35,28 @@ const out = dom.window.eval(`(() => {
   };
   const res = {};
   for (const strat of ['rerolls', 'best', 'random']) {
-    const reached = [0, 0, 0, 0], won = [0, 0, 0, 0]; let pw = 0, legs = 0;
+    const reached = ROUNDS.map(() => 0), won = ROUNDS.map(() => 0); let pw = 0, legs = 0, perfect = 0;
     for (let i = 0; i < ${N}; i++) {
       const L = draft(strat); pw += teamPower(L); legs += L.some(m => m.leg);
       S = { lineup: L, results: [] };
-      for (let round = 0; round < 4; round++) {
+      let lost = 0, champ = false;
+      for (let round = 0; round < ROUNDS.length; round++) {
         reached[round]++;
         const opp = makeOpp(round), need = Math.ceil(ROUNDS[round].bo / 2);
         let w = 0, l = 0;
         while (w < need && l < need) playGame(L, opp.lineup).win ? w++ : l++;
+        lost += l;
         if (l === need) break;
         won[round]++;
+        champ = round === ROUNDS.length - 1;
       }
+      if (champ && !lost) perfect++;
     }
     res[strat] = {
       avgOvr: (pw / ${N}).toFixed(1),
       seriesWon: ROUNDS.map((R, r) => R.key + ' ' + (reached[r] ? (won[r] / reached[r] * 100).toFixed(0) : '-') + '%').join(', '),
-      titleRate: (won[3] / ${N} * 100).toFixed(0) + '%',
+      titleRate: (won[ROUNDS.length - 1] / ${N} * 100).toFixed(0) + '%',
+      perfectRun: (perfect / ${N} * 100).toFixed(1) + '% (title without losing a game)',
       draftsWithLegendary: (legs / ${N} * 100).toFixed(0) + '%',
     };
   }

@@ -55,6 +55,16 @@ for (const day of allDays) {
 }
 if (!allDays.length) console.log('(no visits yet)');
 console.log(`\nLast 7 days: ${t.visitors_7d} visitors, ${t.last_7_days} ranked players.   All-time ranked players: ${t.all_time}   Came back on 2+ days: ${t.came_back}`);
+// Where visitors came from (recorded from 2026-10-16): a ?ref= tag on a link we posted, or the site that linked here.
+const sources = query(`
+  SELECT COALESCE(source, '') AS source, COUNT(*) AS visitors FROM visits
+  WHERE day >= '2026-10-16' AND day >= date('now', '-6 days') GROUP BY 1 ORDER BY 2 DESC LIMIT 15`);
+if (sources.length) {
+  console.log('\nWhere visitors came from, last 7 days (one count per browser per day):');
+  const label = s => s === '' ? '(not known: typed it in, an app link, or a site that hides it)'
+    : s === 'card' ? 'card  (tapped through from a shared result)' : s === 'free-card' ? 'free-card  (tapped through from a shared free-play team)' : s;
+  for (const r of sources) console.log(`  ${String(r.visitors).padStart(5)}  ${label(r.source)}`);
+}
 console.log(`
 visitors  = different browsers that opened the game (phone + laptop = 2; a private window = new)
 networks  = different internet connections they came from (a home Wi-Fi = 1; carriers can share one across many phones)
