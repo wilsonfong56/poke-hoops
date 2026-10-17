@@ -43,6 +43,8 @@ check "page loads no outside scripts" '! grep -qE "<script[^>]+src=" "$TMP/page.
 check "no outside scripts or frames allowed by the CSP" '! grep -qiE "challenges.cloudflare.com|frame-src" <<<"$H"'
 check "phones get the mobile layout (viewport tag)"     'grep -q "<meta name=\"viewport\" content=\"width=device-width" "$TMP/page.html"'
 check "link preview: Open Graph image tag present"     'grep -q "<meta property=\"og:image\" content=\"https://pokehoops.net/og.png?v=2\">" "$TMP/page.html"'
+check "link preview: X card image tag present (X shows no card with og:image alone)" 'grep -q "<meta name=\"twitter:image\" content=\"https://pokehoops.net/og.png?v=2\">" "$TMP/page.html"'
+check "link preview: a free-play share page names its card for X" 'curl -s "$S/f/1022-492-643-445-799" | grep -q "<meta name=\"twitter:image\" content=\"[^\"]*/f/1022-492-643-445-799.png\">"'
 check "link preview: og.png may be shown on other sites (CORP cross-origin)" 'curl -sI "$S/og.png" | tr "A-Z" "a-z" | grep -q "cross-origin-resource-policy: cross-origin"'
 check "the page itself stays same-origin only (CORP)"   'grep -qF "cross-origin-resource-policy: same-origin" <<<"$H"'
 check "link preview: og.png is served as a PNG"          '[ "$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "$S/og.png")" = "200 image/png" ]'
