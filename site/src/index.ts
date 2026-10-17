@@ -93,7 +93,11 @@ async function sharePage(req: Request, env: Env, ctx: ExecutionContext, kind: st
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(`${title}: the five Pokémon standing on a court`)}">
-<meta name="twitter:card" content="summary_large_image">`;
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(blurb)}">
+<meta name="twitter:image" content="${site}/${kind}/${id}.png">
+<meta name="twitter:image:alt" content="${esc(`${title}: the five Pokémon standing on a court`)}">`;
   return html(200, title, `
     <p class="kick">${esc(kicker)}</p>
     <h1>${esc(who)}</h1>
