@@ -158,6 +158,17 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('.lb-tabs [data-view="today"]'));
   await p.until(() => pressed() === 'Today' && !p.$('#lbody').textContent.includes('Loading'), 'today board again');
   check(!p.$('#lbody .lb-day'), 'Today shows no day labels');
+  // after leaving the results, home still shows today's team and can share it
+  const runUrl = shared && shared.url;
+  p.click(p.$('#home-btn'));
+  check(!!p.$('.mydaily') && p.$('.mydaily .lb-name').textContent.includes(teamName) && p.$$('.mydaily .monbtn').length === 5, 'home shows your daily team (name and five Pokémon) after you leave the results');
+  await p.until(() => /^\d+$/.test(p.$('#md-rank').textContent), 'daily rank on home');
+  const mdText = p.$('#md-text').textContent;
+  check(mdText.trim().endsWith(runUrl) && mdText.includes('MVP:') && /🟩|🟥/.test(mdText) && mdText.startsWith(`I'm #${p.$('#md-rank').textContent} on today's`), `home's copy text has the live rank, the bracket and this run's link (${mdText.split('\n')[0]})`);
+  shared = null;
+  p.click(p.$('#md-share'));
+  check(shared && shared.url === runUrl, `home's Share sends this run's link (${shared && shared.url})`);
+  check(p.$('.mydaily a.btn').getAttribute('href') === new URL(runUrl).pathname, 'home links to this run\'s result card');
   check(!p.errors.length, 'no script errors on the ranked path');
 
   // 2. second ranked attempt the same day
