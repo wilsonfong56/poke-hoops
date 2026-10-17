@@ -8,7 +8,7 @@ Wilson is the sole founder. Four AI agents work like a small product team, plus 
 | Product lead | [product-lead.md](product-lead.md) | GitHub issues | Code, production |
 | Engineer | [engineer.md](engineer.md), run by `.github/workflows/engineer.yml` | Branches and PRs into `dev`, staging | `main`, production, secrets |
 | QA and release | [qa-release.md](qa-release.md), run by `.github/workflows/qa.yml` | PR comments, merging PRs into `dev`, staging test data | Code, merging into `main` |
-| Growth | [growth.md](growth.md) | Drafts for Wilson | Posting anything public |
+| Growth | [growth.md](growth.md), run by `.github/workflows/growth.yml` (after each release, or Actions → Run workflow) and `.claude/agents/marketing.md`; playbook in [../marketing.md](../marketing.md) | Drafts as comments on the `growth-draft` issue | Posting anything public |
 | On-call | `monitor/` Worker + `.github/workflows/incident-fixer.yml` (see `DEPLOY.md`) | Fix PRs into `dev` when the site is down | Same as the engineer |
 
 ## Where each agent runs
