@@ -5,6 +5,10 @@ name: Growth
 # GitHub emails to Wilson. Wilson reads, edits and posts by hand.
 # Runs: after every release (a push to main, i.e. Wilson merging dev -> main), and from the Actions tab
 # ("Run workflow") with a free-text task, e.g. "draft an r/stunfisk post" or "weekly plan".
+# claude-code-action refuses `push` events ("Unsupported event type: push"), so a push or a manual run only starts
+# the no-AI `wake` job, which sends a repository_dispatch event (`growth-draft`) back to this workflow; the draft job
+# runs on that. Same pattern as monitor.yml -> incident-fixer.yml. Sending a dispatch needs write access to the repo,
+# so outsiders can't trigger it.
 on:
   push:
     branches: [main]
@@ -14,13 +18,29 @@ on:
         description: What to draft (blank = this week's plan)
         required: false
         default: ''
+  repository_dispatch:
+    types: [growth-draft]
 
 permissions: {}   # each job asks for only what it needs
 
 jobs:
-  draft:
+  wake:
     # A manual run counts only when Wilson starts it.
-    if: github.event_name == 'push' || github.actor == 'wilsonfong56'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.actor == 'wilsonfong56')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # needed to send the repository_dispatch event
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TASK: ${{ github.event_name == 'push' && 'release' || (inputs.task != '' && inputs.task || 'weekly plan') }}
+    steps:
+      - run: |
+          gh api "repos/${{ github.repository }}/dispatches" -f event_type=growth-draft \
+            -F "client_payload[task]=$TASK" -F "client_payload[sha]=${{ github.sha }}"
+
+  draft:
+    if: github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
@@ -33,7 +53,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TASK: ${{ github.event_name == 'push' && 'release' || (inputs.task != '' && inputs.task || 'weekly plan') }}
+      TASK: ${{ github.event.client_payload.task || 'weekly plan' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,7 +72,7 @@ jobs:
             `growth-draft` issue are your record of which channels were drafted for recently.
 
             Your task: ${{ env.TASK }}
-            - "release": a push to main just shipped commit ${{ github.sha }}. Find the PR(s) it merged
+            - "release": a push to main just shipped commit ${{ github.event.client_payload.sha }}. Find the PR(s) it merged
               (`gh pr list --state merged --base main --limit 3`, `gh pr view <n>`) and draft (a) a 3-5 line changelog
               for players in plain words, and (b) at most ONE community post, only if this release is something
               players of that community would care about, for the channel the playbook ranks highest that the
@@ -88,7 +108,7 @@ jobs:
   publish:
     # No AI here: put the drafts on the growth-draft issue so GitHub emails them to Wilson.
     needs: draft
-    if: always() && needs.draft.result != 'skipped'
+    if: always() && github.event_name == 'repository_dispatch' && needs.draft.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
