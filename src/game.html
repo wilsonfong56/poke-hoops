@@ -591,6 +591,13 @@ function home() {
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board', view: 'week' }; render(); };
   if (mine) wireMyDaily(mine);
+  /* daily done but no run id in this browser (finished before ids were kept, or played in another tab): ask the server */
+  else if (dailyDone) api('/api/runs/today', {}).then(d => {
+    if (typeof d.runId !== 'string' || d.day !== utcDay() || !Array.isArray(d.ids) || d.ids.length !== 5 || !d.ids.every(id => BY_ID[id])) return;
+    const prev = last && last.day === d.day ? last : {};
+    store.set('lastDaily', { ...prev, day: d.day, rating: d.rating, ids: d.ids, name: d.teamName || prev.name, runId: d.runId });
+    if (S === null) render();
+  }, () => {});
   /* countdown to the next daily (midnight UTC); stops once the player leaves home, and re-renders home when it unlocks */
   const nd = app.querySelector('#nextdaily');
   if (nd) {

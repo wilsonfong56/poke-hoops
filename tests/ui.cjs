@@ -179,6 +179,10 @@ async function draftRounds(p, n, { reroll } = {}) {
   await p.until(() => p.msg(), 'message');
   check(p.msg().includes('already played'), `server refuses a second run: "${p.msg()}"`);
   check(p.$('#chips').textContent.includes('Leaderboard'), 'and sends you to the leaderboard');
+  // a browser with no copy of the team (or one kept before run ids were saved) gets it from the server
+  p.w.localStorage.removeItem('ph:lastDaily'); p.click(p.$('#home-btn'));
+  await p.until(() => p.$('.mydaily') && /^\d+$/.test(p.$('#md-rank').textContent), 'daily team from the server');
+  check(p.$('.mydaily .lb-name').textContent.includes(teamName) && p.$('#md-text').textContent.trim().endsWith(runUrl), `with no local copy, home still shows today's team and its link, from the server (${p.$('.mydaily .lb-name').textContent})`);
 
   // 3. reload mid-draft resumes the same run
   const other = crypto.randomUUID();

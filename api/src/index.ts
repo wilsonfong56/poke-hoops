@@ -259,6 +259,16 @@ async function visit(env: Env, req: Request) {
   return { ok: true };
 }
 
+/* POST /api/runs/today  {playerId} -> this player's finished run for today: its id plus the share data below, so a
+   browser that never kept the run id (or lost it) can still show and share its daily team. 404 when there is none. */
+async function todaysRun(env: Env, req: Request) {
+  const playerId = playerIdFrom(await body(req));
+  const run = await env.DB.prepare(`SELECT id FROM runs WHERE player_id = ? AND day = ? AND status = 'done'`)
+    .bind(playerId, today()).first<{ id: string }>();
+  if (!run) throw new HttpError(404, 'No finished ranked run today.');
+  return { runId: run.id, ...(await share(env, run.id)) };
+}
+
 /* GET /api/share/:runId -> one finished ranked run, for its share page (pokehoops.net/s/<runId>): the team, its OVR,
    and its rank among that day's runs (still moving until the day ends; `final` says whether it has). */
 type ShareRow = { day: string; rating: number; team_name: string | null; pg_id: number; sg_id: number; sf_id: number; pf_id: number; c_id: number };
@@ -299,6 +309,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   const m = url.pathname.match(/^\/api\/runs\/([0-9a-f-]{36})\/(spin|pick|submit)$/);
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/runs/today') return json(await todaysRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/visit') return json(await visit(env, req));
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];
