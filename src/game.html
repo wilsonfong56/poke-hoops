@@ -282,6 +282,10 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .lb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
 .lb-tabs button { padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase }
 .lb-tabs button[aria-pressed="true"] { background: var(--jersey); color: var(--jersey-ink) }
+.mydaily { text-align: left }
+.mydaily .lb-head { margin-top: 0 }
+.mydaily .row { margin-top: 10px }
+.mydaily a.btn { display: inline-block; text-decoration: none }
 .lb-five { display: grid; grid-template-columns: repeat(5, minmax(0, 56px)); gap: 4px; margin-top: 4px }
 .lb-power { text-align: right; font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums }
 .lb-power small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase }
@@ -547,6 +551,9 @@ function home() {
   S = null; chips();
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   const dailyDone = store.get('daily', null) === utcDay();
+  /* today's ranked team, so it can still be seen and shared after the results screen is closed */
+  const last = store.get('lastDaily', null);
+  const mine = dailyDone && last && last.day === utcDay() && typeof last.runId === 'string' && Array.isArray(last.ids) && last.ids.length === 5 && last.ids.every(id => BY_ID[id]) ? last : null;
   /* the lineup on top: yesterday's #1 ranked team, or this fixed five (same as the link-preview image) until it loads */
   const fallback = ['Greninja', 'Gengar', 'Lucario', 'Garchomp', 'Snorlax'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
   const lineupHtml = five => five.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('');
@@ -567,6 +574,7 @@ function home() {
       <button class="btn ghost small" id="lb" type="button">Leaderboard</button>
     </div>
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.${dailyDone ? ' <b id="nextdaily"></b>' : ''}</p>
+    ${mine ? myDailyHtml(mine) : ''}
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
       <div class="step"><b>2 · Pick positions</b><span>Each pick fills one position for good. Speed and Sp. Atk make guards; size, HP and Defense make bigs.</span></div>
@@ -582,6 +590,14 @@ function home() {
   app.querySelector('#play').onclick = () => newGame(false);
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board', view: 'week' }; render(); };
+  if (mine) wireMyDaily(mine);
+  /* daily done but no run id in this browser (finished before ids were kept, or played in another tab): ask the server */
+  else if (dailyDone) api('/api/runs/today', {}).then(d => {
+    if (typeof d.runId !== 'string' || d.day !== utcDay() || !Array.isArray(d.ids) || d.ids.length !== 5 || !d.ids.every(id => BY_ID[id])) return;
+    const prev = last && last.day === d.day ? last : {};
+    store.set('lastDaily', { ...prev, day: d.day, rating: d.rating, ids: d.ids, name: d.teamName || prev.name, runId: d.runId });
+    if (S === null) render();
+  }, () => {});
   /* countdown to the next daily (midnight UTC); stops once the player leaves home, and re-renders home when it unlocks */
   const nd = app.querySelector('#nextdaily');
   if (nd) {
@@ -744,7 +760,7 @@ function roles() {
         const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])), teamName: S.teamName });
         Object.assign(S.ranked, res);
         store.set('daily', utcDay());
-        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id), name: S.teamName });
+        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id), name: S.teamName, runId: S.ranked.runId });
       } catch (err) { S.teamName = typed; roles(); say(err.message); return; }
     }
     S.phase = 'bracket'; S.round = 0; S.opp = makeOpp(0); render();
@@ -958,6 +974,10 @@ function done() {
     `${S.teamName ? S.teamName + ': ' : ''}${S.lineup.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
     S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).join('\n') +
     `\nMVP: ${mvp.m.name}\n${link}`;
+  /* keep the bracket recap so home can share the same result after this screen is closed */
+  const mine = store.get('lastDaily', null);
+  if (S.ranked && mine && mine.runId === S.ranked.runId)
+    store.set('lastDaily', { ...mine, recap: S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).concat(`MVP: ${mvp.m.name}`) });
   app.innerHTML = `
   <section class="phase">
     <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
@@ -984,6 +1004,61 @@ function done() {
     navigator.clipboard.writeText(share).then(() => done('Copied'), () => {
       const r = document.createRange(); r.selectNodeContents(app.querySelector('#share'));
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Selected. Press Ctrl/Cmd+C to copy.');
+    });
+  };
+}
+
+/* ---------- your daily team, on home ---------- */
+/* the share text for a ranked run after its results screen is gone: the same shape as done()'s, with the rank looked up live */
+function myDailyShare(mine, rank) {
+  const link = `${location.origin}/s/${encodeURIComponent(mine.runId)}`;
+  const ovr = (+mine.rating).toFixed(1);
+  const dare = rank ? `I'm #${rank} on today's Poké Hoops daily with a team OVR of ${ovr}. Think you can draft a better five?`
+    : `My Poké Hoops daily team has a team OVR of ${ovr}. Think you can draft a better five?`;
+  const five = mine.ids.map(id => BY_ID[id]);
+  const text = `${dare}\n${mine.name ? mine.name + ': ' : ''}${five.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +
+    (Array.isArray(mine.recap) ? mine.recap.map(String).join('\n') + '\n' : '') + link;
+  return { dare, text, link };
+}
+function myDailyHtml(mine) {
+  const five = mine.ids.map(id => BY_ID[id]);
+  return `
+    <div class="mydaily">
+      <h3 class="lb-head">Your daily team</h3>
+      <ol class="lb"><li class="lb-row me">
+        <div class="lb-rank" id="md-rank" aria-label="Today's rank">–</div>
+        <div style="min-width:0">
+          <div class="lb-name">${esc(mine.name || autoTeamName(five))}</div>
+          <div class="lb-five">${five.map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
+        </div>
+        <div class="lb-power">${(+mine.rating).toFixed(1)}<small>OVR</small></div>
+      </li></ol>
+      <pre class="share" id="md-text" hidden></pre>
+      <div class="row"><button class="btn small" id="md-share" type="button">Share</button><button class="btn ghost small" id="md-copy" type="button">Copy result</button><a class="btn ghost small" href="/s/${encodeURIComponent(mine.runId)}">Result card</a><span class="note" id="md-copied" aria-live="polite"></span></div>
+    </div>`;
+}
+function wireMyDaily(mine) {
+  let rank = null;
+  const pre = app.querySelector('#md-text'), note = t => app.querySelector('#md-copied').textContent = t;
+  const refresh = () => { pre.textContent = myDailyShare(mine, rank).text; };
+  refresh();
+  /* the rank keeps moving until the day ends, so it's looked up each time home opens */
+  api(`/api/share/${encodeURIComponent(mine.runId)}`).then(d => {
+    if (!pre.isConnected || !Number.isFinite(+d.rank)) return;
+    rank = +d.rank;
+    const el = app.querySelector('#md-rank'); el.textContent = rank; el.setAttribute('aria-label', `Rank ${rank} today`);
+    refresh();
+  }, () => {});
+  app.querySelector('#md-share').onclick = () => {
+    const { dare, link } = myDailyShare(mine, rank), data = { title: 'Poké Hoops', text: dare, url: link };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch(() => {});
+    else app.querySelector('#md-copy').click();
+  };
+  app.querySelector('#md-copy').onclick = () => {
+    navigator.clipboard.writeText(pre.textContent).then(() => note('Copied'), () => {
+      pre.hidden = false;
+      const r = document.createRange(); r.selectNodeContents(pre);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); note('Selected. Press Ctrl/Cmd+C to copy.');
     });
   };
 }

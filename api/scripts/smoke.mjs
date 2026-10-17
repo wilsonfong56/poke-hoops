@@ -89,6 +89,10 @@ const vJunk = await call('/api/visit', { playerId: crypto.randomUUID(), source: 
 check(vSrc.status === 200 && vJunk.status === 200, `a visit can say where it came from, and a junk source is dropped, not an error (${vSrc.status}, ${vJunk.status})`);
 const vBad = await call('/api/visit', { playerId: 'not-a-uuid' });
 check(vBad.status === 400, `a visit with a bad id is refused (${vBad.status})`);
+const gbot = await fetch(BASE + '/api/visit', { method: 'POST', body: JSON.stringify({ playerId: crypto.randomUUID() }), headers: {
+  'Content-Type': 'application/json', Origin: ORIGIN, 'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } });
+const gbotBody = await gbot.json();
+check(gbot.status === 200 && gbotBody.counted === false && v1.data.counted !== false, `a crawler's visit gets a 200 but isn't counted; a browser's is (${gbot.status}, ${JSON.stringify(gbotBody)})`);
 const probe = await playRun({ cheat: 'probe' });
 console.log(`      cheat-probe run scored ${probe.rating}, rank ${probe.rank}`);
 const scores = [];

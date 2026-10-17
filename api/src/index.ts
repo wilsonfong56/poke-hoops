@@ -6,6 +6,7 @@ import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon, type RerollK
 import { checkBreakout } from './alerts';
 import { renderCard } from './card';
 import cardAssets from './card_assets.bin';
+import { isCrawler } from './crawlers';
 
 export interface Env {
   DB: D1Database;
@@ -247,16 +248,28 @@ async function submit(env: Env, req: Request, runId: string) {
 }
 
 /* POST /api/visit  {playerId, source?} -> count this browser once for today (daily visitors, free play included).
-   source is where the visit came from: a ?ref= tag on a link we posted, or the referring site's host name. */
+   source is where the visit came from: a ?ref= tag on a link we posted, or the referring site's host name.
+   Crawlers that run the page (Googlebot) get the same 200 but aren't counted. */
 const SOURCE = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 async function visit(env: Env, req: Request) {
   const b = await body(req);
   const playerId = playerIdFrom(b);
   const source = typeof b.source === 'string' && SOURCE.test(b.source) ? b.source : null;
+  if (isCrawler(req.headers.get('User-Agent'))) return { ok: true, counted: false };  // see crawlers.ts
   const day = today();
   await env.DB.prepare('INSERT OR IGNORE INTO visits (day, visitor_id, ip_hash, source) VALUES (?, ?, ?, ?)')
     .bind(day, playerId, await ipHash(env, clientIp(req), day), source).run();
   return { ok: true };
+}
+
+/* POST /api/runs/today  {playerId} -> this player's finished run for today: its id plus the share data below, so a
+   browser that never kept the run id (or lost it) can still show and share its daily team. 404 when there is none. */
+async function todaysRun(env: Env, req: Request) {
+  const playerId = playerIdFrom(await body(req));
+  const run = await env.DB.prepare(`SELECT id FROM runs WHERE player_id = ? AND day = ? AND status = 'done'`)
+    .bind(playerId, today()).first<{ id: string }>();
+  if (!run) throw new HttpError(404, 'No finished ranked run today.');
+  return { runId: run.id, ...(await share(env, run.id)) };
 }
 
 /* GET /api/share/:runId -> one finished ranked run, for its share page (pokehoops.net/s/<runId>): the team, its OVR,
@@ -299,6 +312,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   const m = url.pathname.match(/^\/api\/runs\/([0-9a-f-]{36})\/(spin|pick|submit)$/);
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/runs/today') return json(await todaysRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/visit') return json(await visit(env, req));
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];
