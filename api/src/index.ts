@@ -6,6 +6,7 @@ import { POS, PICKS_PER_SPIN, REROLLS, sample, teamPower, type Mon, type RerollK
 import { checkBreakout } from './alerts';
 import { renderCard } from './card';
 import cardAssets from './card_assets.bin';
+import { isCrawler } from './crawlers';
 
 export interface Env {
   DB: D1Database;
@@ -247,12 +248,14 @@ async function submit(env: Env, req: Request, runId: string) {
 }
 
 /* POST /api/visit  {playerId, source?} -> count this browser once for today (daily visitors, free play included).
-   source is where the visit came from: a ?ref= tag on a link we posted, or the referring site's host name. */
+   source is where the visit came from: a ?ref= tag on a link we posted, or the referring site's host name.
+   Crawlers that run the page (Googlebot) get the same 200 but aren't counted. */
 const SOURCE = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 async function visit(env: Env, req: Request) {
   const b = await body(req);
   const playerId = playerIdFrom(b);
   const source = typeof b.source === 'string' && SOURCE.test(b.source) ? b.source : null;
+  if (isCrawler(req.headers.get('User-Agent'))) return { ok: true, counted: false };  // see crawlers.ts
   const day = today();
   await env.DB.prepare('INSERT OR IGNORE INTO visits (day, visitor_id, ip_hash, source) VALUES (?, ?, ?, ?)')
     .bind(day, playerId, await ipHash(env, clientIp(req), day), source).run();
