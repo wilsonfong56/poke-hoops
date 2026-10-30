@@ -46,6 +46,7 @@ check "link preview: Open Graph image tag present"     'grep -q "<meta property=
 check "link preview: X card image tag present (X shows no card with og:image alone)" 'grep -q "<meta name=\"twitter:image\" content=\"https://pokehoops.net/og.png?v=[0-9]*\">" "$TMP/page.html"'
 check "link preview: a free-play share page names its card for X" 'curl -s "$S/f/1022-492-643-445-799" | grep -q "<meta name=\"twitter:image\" content=\"[^\"]*/f/1022-492-643-445-799.png\">"'
 check "search favicon: the page links /favicon-192.png (Google needs a real file, not data:)" 'grep -q "<link rel=\"icon\" href=\"/favicon-192.png\"" "$TMP/page.html"'
+check "search: structured data names the site (WebSite) and is valid JSON" 'python3 -c "import re,json,sys; h=open(sys.argv[1]).read(); d=json.loads(re.search(r\"<script type=.application/ld.json.>(.*?)</script>\", h, re.S).group(1)); assert any(o[\"@type\"]==\"WebSite\" and o[\"name\"]==\"Poké Hoops\" for o in d)" "$TMP/page.html"'
 check "search favicon: /favicon-192.png and /favicon.ico are served as images" 'curl -sI "$S/favicon-192.png" | tr "A-Z" "a-z" | grep -q "^content-type: image/png" && curl -sI "$S/favicon.ico" | tr "A-Z" "a-z" | grep -q "^content-type: image/"'
 check "link preview: og.png may be shown on other sites (CORP cross-origin)" 'curl -sI "$S/og.png" | tr "A-Z" "a-z" | grep -q "cross-origin-resource-policy: cross-origin"'
 check "the page itself stays same-origin only (CORP)"   'grep -qF "cross-origin-resource-policy: same-origin" <<<"$H"'
