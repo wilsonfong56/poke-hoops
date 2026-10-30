@@ -217,6 +217,14 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .banner { text-align: center; padding: 20px 12px; border-radius: 12px; background: var(--ink); color: var(--paper); display: grid; gap: 6px; box-shadow: inset 0 0 0 3px var(--gold) }
 .banner .k { font-family: var(--cond); letter-spacing: .24em; text-transform: uppercase; font-size: 13px; opacity: .8 }
 .banner .v { font-family: var(--display); font-size: clamp(30px, 8vw, 50px); line-height: 1.05; color: var(--gold) }
+.banner.perfect { position: relative; overflow: hidden; padding: 26px 12px; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 34%, var(--ink)), var(--ink) 72%); box-shadow: inset 0 0 0 4px var(--gold), 0 0 0 3px var(--jersey) }
+.banner.perfect > :not(.confetti) { position: relative; z-index: 1 }
+.banner.perfect .v { font-size: clamp(64px, 20vw, 112px); line-height: .95; text-shadow: 0 3px 0 var(--jersey) }
+.banner .tag { justify-self: center; font-family: var(--cond); font-weight: 800; letter-spacing: .24em; text-transform: uppercase; font-size: 15px; padding: 4px 14px; border-radius: 999px; background: var(--jersey); color: var(--jersey-ink) }
+.confetti { position: absolute; inset: 0; z-index: 0; pointer-events: none }
+.confetti i { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; opacity: 0; animation: confetti 2.8s ease-in forwards }
+@keyframes confetti { 0% { opacity: 1; transform: translateY(0) rotate(0) } 100% { opacity: 0; transform: translateY(380px) rotate(600deg) } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none } }
 .box { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px }
 .box th { font-family: var(--cond); letter-spacing: .1em; font-size: 12px; color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 2px solid var(--line) }
 .box td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line) }
@@ -345,6 +353,9 @@ const ROUNDS = [
   { key: 'Finals', bo: 7, target: 84 },
 ];
 const TITLE_WINS = ROUNDS.slice(1).reduce((a, r) => a + Math.ceil(r.bo / 2), 0);  // 16
+/* how rare a perfect run is, for the 16-0 banner: tests/balance.cjs (3,000 runs, 2026-10-30) has the strong, rerolling
+   drafter going 16-0 in 3.6% of runs. Re-measure when the ROUNDS targets change. */
+const PERFECT_ODDS = 28;
 const PICKS_PER_SPIN = 6;
 /* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
 const REROLLS = { gen: 1, mons: 2 };
@@ -582,8 +593,8 @@ function home() {
     </div>
     <div class="statline">
       <div><b>${st.played}</b>Runs</div>
-      <div><b>${st.titles}</b>Titles</div>
-      <div><b>${st.bestDay === utcDay() && st.best >= 0 ? (st.best === ROUNDS.length ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best today</div>
+      <div><b>${st.titles}</b>Titles${st.perfect ? ` · ${st.perfect} perfect` : ''}</div>
+      <div><b>${st.perfectDay === utcDay() ? `${TITLE_WINS}-0` : st.bestDay === utcDay() && st.best >= 0 ? (st.best === ROUNDS.length ? 'Champs' : ROUNDS[st.best].key) : '—'}</b>Best today</div>
       <div><b>${st.streak}</b>Title streak</div>
     </div>
   </section>`;
@@ -941,11 +952,17 @@ function gameHtml(g, i) {
 }
 
 /* ---------- done ---------- */
+function confettiHtml() {
+  const colors = ['var(--gold)', 'var(--jersey)', 'var(--win)', 'var(--paper)'];
+  return `<div class="confetti" aria-hidden="true">${Array.from({ length: 48 }, (_, i) =>
+    `<i style="left:${(Math.random() * 100).toFixed(1)}%;background:${colors[i % 4]};animation-delay:${(Math.random() * .9).toFixed(2)}s"></i>`).join('')}</div>`;
+}
 function finish(champ) {
   S.phase = 'done'; S.champ = champ;
   const reached = champ ? ROUNDS.length : S.results.length - 1;
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   st.played++; if (champ) { st.titles++; st.streak++; } else st.streak = 0;
+  if (champ && S.results.slice(1).every(r => !r.l)) { st.perfect = (st.perfect || 0) + 1; st.perfectDay = utcDay(); }
   if (st.bestDay !== utcDay()) { st.best = -1; st.bestDay = utcDay(); }  // best finish resets each UTC day, like the ranked board
   st.best = Math.max(st.best, reached);
   store.set('stats', st);
@@ -962,8 +979,11 @@ function done() {
   const playoffs = S.results.slice(1), gw = playoffs.reduce((a, r) => a + r.w, 0), gl = playoffs.reduce((a, r) => a + r.l, 0);
   const goPerfect = `Think you can go ${TITLE_WINS}-0?`;
   const ovr = teamPower(S.lineup).toFixed(1);  // the same OVR the server puts on the free-play share card
-  const dare = S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
-    : champ && !gl ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-0 through the playoffs 🏆 Perfect run. Can you match it?`
+  const perfect = champ && !gl;
+  const burst = perfect && !S.celebrated; S.celebrated = true;  // confetti once; render() redraws this screen on a theme change
+  const dare = S.ranked && perfect ? `I went ${gw}-0 through the playoffs on today's Poké Hoops daily 🏆 Perfect run, #${S.ranked.rank} with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Can you match it?`
+    : S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
+    : perfect ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-0 through the playoffs 🏆 Perfect run. Can you match it?`
     : champ ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-${gl} to win the title 🏆 ${goPerfect}`
     : S.results.length === 1 ? `My Pokémon starting five (team OVR ${ovr}) got knocked out in the Play-In. ${goPerfect}`
     : `My Pokémon starting five (team OVR ${ovr}) went ${gw}-${gl} and lost in the ${label}. ${goPerfect}`;
@@ -977,11 +997,14 @@ function done() {
   /* keep the bracket recap so home can share the same result after this screen is closed */
   const mine = store.get('lastDaily', null);
   if (S.ranked && mine && mine.runId === S.ranked.runId)
-    store.set('lastDaily', { ...mine, recap: S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).concat(`MVP: ${mvp.m.name}`) });
+    store.set('lastDaily', { ...mine, perfect, recap: S.results.map((r, i) => `${r.won ? '🟩' : '🟥'} ${ROUNDS[i].key} ${r.w}-${r.l}`).concat(`MVP: ${mvp.m.name}`) });
   app.innerHTML = `
   <section class="phase">
-    <div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
-      ${playoffs.length ? `<span class="k"><span class="nw">Playoff record ${gw}-${gl}</span> · <span class="nw">${champ && !gl ? 'perfect run' : `a perfect run is ${TITLE_WINS}-0`}</span></span>` : ''}
+    ${perfect ? `<div class="banner perfect">${burst ? confettiHtml() : ''}<span class="tag">Perfect run</span>
+      <span class="k">${esc(S.teamName || 'Your team')} won the title without losing a game</span><span class="v">${gw}-0</span>
+      <span class="k">Only about 1 run in ${PERFECT_ODDS} ends ${TITLE_WINS}-0, even with a strong draft</span>`
+    : `<div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
+      ${playoffs.length ? `<span class="k"><span class="nw">Playoff record ${gw}-${gl}</span> · <span class="nw">a perfect run is ${TITLE_WINS}-0</span></span>` : ''}`}
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg · ${avg(mvp.reb, mvp.gp)} rpg · ${avg(mvp.ast, mvp.gp)} apg</span>
       ${S.ranked ? `<span class="k">Daily rank #${S.ranked.rank} · OVR ${(+S.ranked.rating).toFixed(1)}</span>` : ''}</div>
     ${ladderHtml()}
@@ -1013,7 +1036,8 @@ function done() {
 function myDailyShare(mine, rank) {
   const link = `${location.origin}/s/${encodeURIComponent(mine.runId)}`;
   const ovr = (+mine.rating).toFixed(1);
-  const dare = rank ? `I'm #${rank} on today's Poké Hoops daily with a team OVR of ${ovr}. Think you can draft a better five?`
+  const dare = mine.perfect ? `I went ${TITLE_WINS}-0 through the playoffs on today's Poké Hoops daily 🏆 Perfect run${rank ? `, #${rank}` : ''} with a team OVR of ${ovr}. Can you match it?`
+    : rank ? `I'm #${rank} on today's Poké Hoops daily with a team OVR of ${ovr}. Think you can draft a better five?`
     : `My Poké Hoops daily team has a team OVR of ${ovr}. Think you can draft a better five?`;
   const five = mine.ids.map(id => BY_ID[id]);
   const text = `${dare}\n${mine.name ? mine.name + ': ' : ''}${five.map((m, i) => `${POS[i]} ${m.name}`).join(' · ')}\n` +

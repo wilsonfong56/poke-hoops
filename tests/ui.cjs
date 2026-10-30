@@ -236,8 +236,8 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('#go'));
   for (let k = 0; k < 20 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const perfectBanner = p.$('.banner') ? p.$('.banner').textContent : '';
-  check(p.w.eval('S.results.length') === 5 && perfectBanner.includes('Champions'), `a run that wins every game plays all five rounds before the title (${p.w.eval('S.results.length')} rounds)`);
-  check(perfectBanner.includes('Playoff record 16-0'), `a perfect run's banner reads 16-0 (${perfectBanner.replace(/\s+/g, ' ').trim().slice(0, 90)})`);
+  check(p.w.eval('S.results.length') === 5 && perfectBanner.includes('won the title'), `a run that wins every game plays all five rounds before the title (${p.w.eval('S.results.length')} rounds)`);
+  check(p.$('.banner.perfect .v') && p.$('.banner.perfect .v').textContent === '16-0' && perfectBanner.includes('Perfect run'), `a perfect run gets its own banner reading 16-0 (${perfectBanner.replace(/\s+/g, ' ').trim().slice(0, 90)})`);
   check(p.$('#share').textContent.includes('went 16-0 through the playoffs'), "a perfect run's dare says 16-0");
   console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
   process.exit(failed ? 1 : 0);
