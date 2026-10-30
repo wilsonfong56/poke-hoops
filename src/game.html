@@ -353,9 +353,6 @@ const ROUNDS = [
   { key: 'Finals', bo: 7, target: 84 },
 ];
 const TITLE_WINS = ROUNDS.slice(1).reduce((a, r) => a + Math.ceil(r.bo / 2), 0);  // 16
-/* how rare a perfect run is, for the 16-0 banner: tests/balance.cjs (3,000 runs, 2026-10-30) has the strong, rerolling
-   drafter going 16-0 in 3.6% of runs. Re-measure when the ROUNDS targets change. */
-const PERFECT_ODDS = 28;
 const PICKS_PER_SPIN = 6;
 /* per run: a generation reroll redraws the generation and its Pokémon; a Pokémon reroll keeps the generation */
 const REROLLS = { gen: 1, mons: 2 };
@@ -1001,8 +998,7 @@ function done() {
   app.innerHTML = `
   <section class="phase">
     ${perfect ? `<div class="banner perfect">${burst ? confettiHtml() : ''}<span class="tag">Perfect run</span>
-      <span class="k">${esc(S.teamName || 'Your team')} won the title without losing a game</span><span class="v">${gw}-0</span>
-      <span class="k">Only about 1 run in ${PERFECT_ODDS} ends ${TITLE_WINS}-0, even with a strong draft</span>`
+      <span class="k">${esc(S.teamName || 'Your team')} won the title without losing a game</span><span class="v">${gw}-0</span>`
     : `<div class="banner"><span class="k">${esc(S.teamName || 'Your team')} ${champ ? 'won it all' : S.results.length === 1 ? 'went out in the' : 'made it to the'}</span><span class="v">${champ ? 'Champions' : label}</span>
       ${playoffs.length ? `<span class="k"><span class="nw">Playoff record ${gw}-${gl}</span> · <span class="nw">a perfect run is ${TITLE_WINS}-0</span></span>` : ''}`}
       <span class="k">MVP: ${mvp.m.name}, ${avg(mvp.pts, mvp.gp)} ppg · ${avg(mvp.reb, mvp.gp)} rpg · ${avg(mvp.ast, mvp.gp)} apg</span>
