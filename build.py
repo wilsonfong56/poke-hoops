@@ -17,7 +17,6 @@ html = open(f'{here}/src/game.html').read()
 # Tab icon (Pokéball-basketball): SVG for modern browsers, PNG fallbacks; all inlined as data: URIs.
 icon = lambda f, mime: f'data:{mime};base64,' + base64.b64encode(open(f'{here}/src/icons/{f}', 'rb').read()).decode()
 html = (html.replace('__ICON_SVG__', icon('favicon.svg', 'image/svg+xml'))
-            .replace('__ICON_PNG32__', icon('favicon-32.png', 'image/png'))
             .replace('__ICON_TOUCH__', icon('apple-touch-icon.png', 'image/png')))
 html = html.replace('/*__DATA__*/null', json.dumps(data, separators=(',', ':')))
 html = html.replace('/*__SPRITES__*/null', json.dumps(sprites, separators=(',', ':')))
@@ -34,6 +33,10 @@ html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8">\n<meta na
 os.makedirs(f'{here}/dist', exist_ok=True)
 open(f'{here}/dist/index.html', 'w').write(html)
 shutil.copyfile(f'{here}/src/og.png', f'{here}/dist/og.png')  # link-preview image (tools/make_og.py draws it)
+# Real icon files for Google Search: it only shows a favicon it can fetch as a file (not a data: URI), in PNG/ICO
+# (not SVG), at least 48px. favicon-192.png is favicon.svg drawn at 192px; keep both URLs stable.
+shutil.copyfile(f'{here}/src/icons/favicon-192.png', f'{here}/dist/favicon-192.png')
+Image.open(f'{here}/src/icons/favicon-192.png').save(f'{here}/dist/favicon.ico', sizes=[(48, 48), (32, 32), (16, 16)])
 
 # Security headers, applied to every response by the site Worker (site/src/index.ts). The Content-Security-Policy
 # allows only this page's own inline script (pinned by its SHA-256 hash), Google Fonts, data: images, and the API.
@@ -48,7 +51,7 @@ csp = '; '.join([
     f"script-src 'sha256-{script_hash}'",
     "style-src 'unsafe-inline' https://fonts.googleapis.com",
     'font-src https://fonts.gstatic.com',
-    'img-src data:',
+    "img-src data: 'self'",  # 'self': the /favicon-192.png tab icon
     f'connect-src {connect}',
     "base-uri 'none'",
     "form-action 'none'",

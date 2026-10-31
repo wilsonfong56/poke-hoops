@@ -46,6 +46,8 @@ screens['home-daily-done'] = (  # home after the ranked daily: your team with it
     "render(); setTimeout(() => document.querySelector('.mydaily').scrollIntoView(), 300);")
 screens['leaderboard-week'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'week' }; render();")  # the This week tab, as opened from home
 assert screens['leaderboard-week'] != screens['leaderboard']
+# a 16-0 run: playGame re-rolled until it's a win (as in tests/ui.cjs section 6), so the perfect-run banner shows
+screens['perfect'] = "{ const orig = playGame; window.playGame = (a, b) => { let g; do g = orig(a, b); while (!g.win); return g; }; } " + screens['results']
 screens['share'] = screens['results'] + " document.querySelector('#share').scrollIntoView();"  # the share text and the Share button, below the stats
 os.makedirs(out, exist_ok=True)
 site = tempfile.mkdtemp()
