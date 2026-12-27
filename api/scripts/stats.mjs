@@ -28,6 +28,55 @@ function queryAll(sql, tries = 3) {
   return JSON.parse(out).map(r => r.results);
 }
 
+// --since YYYY-MM-DD: did a launch on that day change anything? Prints the same numbers for equal-length windows
+// before and after it (up to 28 days each), and how much back-to-back windows varied before it, as a yardstick.
+const sinceArg = process.argv.indexOf('--since');
+if (sinceArg !== -1) { compare(process.argv[sinceArg + 1]); process.exit(0); }
+
+function compare(since) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since ?? '') || isNaN(Date.parse(since))) { console.error('Usage: npm run stats -- --since YYYY-MM-DD'); process.exit(1); }
+  const shift = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const afterDays = Math.min(28, Math.round((Date.parse(today) - Date.parse(since)) / 864e5)); // today is partial, so left out
+  const span = Math.max(afterDays, 28 * (afterDays < 1));                                       // nothing after yet: show a 28-day baseline
+  const windows = [['before', shift(since, -span), shift(since, -1)]];
+  if (afterDays >= 1) windows.push(['after', since, shift(since, afterDays - 1)]);
+  const lastCohortDay = shift(today, -8); // a first-time visitor needs 7 full days to have a chance to come back
+  const one = ([, a, b]) => `
+    SELECT (SELECT COUNT(*) FROM visits WHERE day BETWEEN '${a}' AND '${b}') AS visits,
+           (SELECT COUNT(*) FROM runs WHERE day BETWEEN '${a}' AND '${b}') AS runs,
+           (SELECT COALESCE(SUM(status = 'done'), 0) FROM runs WHERE day BETWEEN '${a}' AND '${b}') AS finished,
+           (SELECT COUNT(DISTINCT player_id) FROM runs WHERE day BETWEEN '${a}' AND '${b}') AS players,
+           (SELECT COUNT(*) FROM (SELECT player_id FROM runs WHERE day BETWEEN '${a}' AND '${b}' GROUP BY player_id HAVING COUNT(DISTINCT day) >= 2)) AS players_2d,
+           (SELECT COUNT(*) FROM (SELECT visitor_id, MIN(day) AS d FROM visits GROUP BY visitor_id) f WHERE f.d BETWEEN '${a}' AND MIN('${b}', '${lastCohortDay}')) AS cohort,
+           (SELECT COUNT(*) FROM (SELECT visitor_id, MIN(day) AS d FROM visits GROUP BY visitor_id) f WHERE f.d BETWEEN '${a}' AND MIN('${b}', '${lastCohortDay}')
+              AND EXISTS (SELECT 1 FROM visits v WHERE v.visitor_id = f.visitor_id AND v.day > f.d AND v.day <= date(f.d, '+7 days'))) AS back_7d`;
+  const results = queryAll([...windows.map(one), `SELECT day, COUNT(*) AS visitors FROM visits WHERE day < '${since}' GROUP BY day ORDER BY day`].join(';'));
+  const perDay = results.pop();
+  const rows = results.map(([r], i) => ({ name: windows[i][0], from: windows[i][1], to: windows[i][2], ...r }));
+  const n = span;
+  const rate = (x, d) => d ? x / d : NaN, show = (v, digits = 1) => isNaN(v) ? '-' : v.toFixed(digits);
+  const share = (x, d) => d ? `${Math.round(x / d * 100)}% of ${d}` : '-';
+  console.log(`Before vs after ${since} (UTC days; ${afterDays >= 1 ? `${n} days each side` : 'nothing after it yet, so this is the 28-day baseline'})\n`);
+  console.log('                                        ' + rows.map(r => `${r.name} ${r.from.slice(5)}..${r.to.slice(5)}`.padStart(22)).join(''));
+  const line = (label, f) => console.log(label.padEnd(40) + rows.map(r => f(r).padStart(22)).join(''));
+  line('visitors per day', r => show(rate(r.visits, n)));
+  line('ranked runs per day', r => show(rate(r.runs, n)));
+  line('ranked runs played to the end', r => share(r.finished, r.runs));
+  line('ranked players on 2+ days', r => share(r.players_2d, r.players));
+  line('new visitors back within 7 days', r => share(r.back_7d, r.cohort));
+  // Yardstick: how much average daily visitors moved between back-to-back windows of the same length before the launch.
+  const counts = perDay.map(d => d.visitors), sums = [];
+  for (let i = 2 * n; i <= counts.length; i++) {
+    const mean = (from, to) => counts.slice(from, to).reduce((x, y) => x + y, 0) / n;
+    sums.push(Math.abs(mean(i - n, i) / mean(i - 2 * n, i - n) - 1));
+  }
+  sums.sort((x, y) => x - y);
+  if (sums.length) console.log(`\nYardstick: before ${since}, back-to-back ${n}-day windows differed in visitors per day by a median of ${Math.round(sums[Math.floor(sums.length / 2)] * 100)}% (largest ${Math.round(sums[sums.length - 1] * 100)}%, over ${sums.length} pairs). A change smaller than that is likely ordinary variation.`);
+  console.log(`'new visitors back within 7 days' only counts browsers first seen by ${lastCohortDay}, so it fills in a week late.
+Holidays, posts and school terms move these numbers too; read a change together with what else happened.`);
+}
+
 const days = query(`
   WITH first AS (SELECT player_id, MIN(day) AS first_day FROM runs GROUP BY player_id)
   SELECT r.day,

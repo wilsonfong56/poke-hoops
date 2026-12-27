@@ -5,7 +5,7 @@
 **How to run it:**
 - Automatic: every merge into `main` drafts a changelog and at most one community post, as a comment on the open `growth-draft` issue (GitHub emails it). Nothing is posted.
 - On demand: GitHub → Actions → Growth → Run workflow, with a task ("weekly plan", "draft an r/stunfisk post"). Or, in a Claude Code session in this repo: "use the marketing agent to …".
-- Measure: `cd api && npm run stats` shows "Where visitors came from" by `?ref=` tag (from 2026-10-16).
+- Measure: `cd api && npm run stats` shows "Where visitors came from" by `?ref=` tag (from 2026-10-16); `npm run stats -- --since <launch day>` compares the weeks before and after a launch or post.
 
 **Stack / key files:** `.github/workflows/growth.yml` (Claude drafting job with a read-only token + a no-AI job that comments on the issue), `.claude/agents/marketing.md` (local agent), `docs/team/growth.md` (charter), `?ref=` tracking in `src/game.html` + `api/migrations/0008_visit_source.sql`.
 
