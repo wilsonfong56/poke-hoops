@@ -297,6 +297,17 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .lb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
 .lb-tabs button { padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase }
 .lb-tabs button[aria-pressed="true"] { background: var(--jersey); color: var(--jersey-ink) }
+.lb-tabs.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.lg-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 8px }
+.lg-item { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; color: var(--ink); text-align: left; font: inherit; cursor: pointer }
+.lg-item:hover { border-color: var(--jersey) }
+.lg-item b { font-family: var(--cond); font-size: 19px; letter-spacing: .04em; min-width: 0; overflow-wrap: anywhere }
+.lg-item span { color: var(--muted); font-size: 14px; white-space: nowrap }
+.lg-forms { display: grid; gap: 14px; margin: 16px 0 }
+.lg-forms .tname { max-width: 420px }
+.lg-field { display: flex; gap: 8px }
+.lg-field input { flex: 1; min-width: 0 }
+.lg-invite { overflow-wrap: anywhere }
 .mydaily { text-align: left }
 .mydaily .lb-head { margin-top: 0 }
 .mydaily .row { margin-top: 10px }
@@ -579,11 +590,12 @@ async function newGame(ranked) {
 function chips() {
   const c = document.getElementById('chips');
   if (!S || S.phase === 'home') { c.innerHTML = ''; return; }
-  if (S.phase === 'board') { c.innerHTML = '<span class="chip">Leaderboard</span>'; return; }
+  const label = { board: 'Leaderboard', runs: 'Your runs', leagues: 'Leagues', league: 'League' }[S.phase];
+  if (label) { c.innerHTML = `<span class="chip">${label}</span>`; return; }
   c.innerHTML = `<span class="chip">${S.ranked ? 'Ranked daily · ' + S.ranked.day : 'Free play'}</span>`;
 }
 
-function render() { if (typeof hideCard === 'function') hideCard(); say(''); chips(); ({ home, draft, roles, bracket, done, board, runs })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
+function render() { if (typeof hideCard === 'function') hideCard(); say(''); chips(); ({ home, draft, roles, bracket, done, board, runs, leagues, league })[S ? S.phase : 'home'](); window.scrollTo({ top: 0 }); }
 
 /* ---------- home ---------- */
 function home() {
@@ -614,6 +626,7 @@ function home() {
       <button class="btn" id="play" type="button">Play</button>
       <button class="btn ghost" id="daily" type="button" ${dailyDone ? 'disabled' : ''}>${dailyDone ? 'Daily done ✓' : 'Ranked daily'}</button>
       <button class="btn ghost small" id="lb" type="button">Leaderboard</button>
+      <button class="btn ghost small" id="lg" type="button">Leagues</button>
       <button class="btn ghost small" id="mine" type="button" ${me && me.runs.length ? '' : 'hidden'}>Your runs</button>
     </div>
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.${dailyDone ? ' <b id="nextdaily"></b>' : ''}</p>
@@ -635,6 +648,7 @@ function home() {
   app.querySelector('#daily').onclick = () => newGame(true);
   app.querySelector('#lb').onclick = () => { S = { phase: 'board', view: 'week' }; render(); };
   app.querySelector('#mine').onclick = () => { S = { phase: 'runs' }; render(); };
+  app.querySelector('#lg').onclick = () => { S = { phase: 'leagues' }; render(); };
   if (rankedBefore) refreshMe().then(fresh => {
     const line = document.getElementById('streak'), button = document.getElementById('mine');
     if (!fresh || S !== null || !line) return; // the player already left home
@@ -869,6 +883,128 @@ async function runs() {
     <p class="note">Rank is among that day's ranked runs (today's can still change). Runs from before December 27, 2026 have no playoff record. Your newest 30 runs.</p>`
     : '<p class="note">No finished ranked runs yet. Play the ranked daily and they show up here.</p>';
   body.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchRun(b.dataset.watch));
+}
+
+/* ---------- friend leagues ----------
+   A league is a name and an invite code (no 0/O or 1/I/L, so it can't be misread). Its players compare their ranked
+   daily runs: today by OVR, this week by the total of their daily OVRs, so playing every day counts. An invite link,
+   pokehoops.net/l/<code>, opens a small page whose button comes back here as /?league=<code>. */
+const LEAGUE_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/* Your leagues, and forms to start one or join one with a code. */
+async function leagues() {
+  app.innerHTML = `
+  <section class="phase">
+    <div class="phase-head"><h2>Leagues</h2><span class="note">Play the ranked daily against your friends</span></div>
+    <div id="lgbody"><p class="note">Loading your leagues…</p></div>
+    <div class="lg-forms">
+      <form id="lg-make"><label class="tname" for="lg-name"><span>Start a league</span>
+        <span class="lg-field"><input id="lg-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="League name"><button class="btn small" type="submit">Start</button></span></label></form>
+      <form id="lg-join"><label class="tname" for="lg-code"><span>Join with a code</span>
+        <span class="lg-field"><input id="lg-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6-letter code"><button class="btn small" type="submit">Join</button></span></label></form>
+    </div>
+    <p class="note">A league ranks its players by OVR on today's ranked daily, and by their total OVR over the last 7 days, so playing every day counts.</p>
+    <div class="row"><button class="btn" id="back" type="button">Back</button></div>
+  </section>`;
+  app.querySelector('#back').onclick = () => { S = null; render(); };
+  const open = code => { if (LEAGUE_CODE.test(code)) { S = { phase: 'league', code, view: 'today' }; render(); } else say('Something went wrong. Try again.'); };
+  app.querySelector('#lg-make').onsubmit = async e => {
+    e.preventDefault();
+    const name = app.querySelector('#lg-name').value.trim();
+    if (!name) { say('Give the league a name.'); return; }
+    try { open((await api('/api/leagues', { name })).code); } catch (err) { say(err.message); }
+  };
+  app.querySelector('#lg-join').onsubmit = async e => {
+    e.preventDefault();
+    const code = app.querySelector('#lg-code').value.trim().toUpperCase();
+    if (!LEAGUE_CODE.test(code)) { say('A league code is 6 letters and numbers.'); return; }
+    try { await api('/api/leagues/join', { code }); open(code); } catch (err) { say(err.message); }
+  };
+  const body = app.querySelector('#lgbody');
+  let d;
+  try { d = await api('/api/leagues/mine', {}); }
+  catch (err) { body.innerHTML = `<p class="note">${esc(err.message)} Try again in a minute.</p>`; return; }
+  if (S === null || S.phase !== 'leagues') return; // the player left while this loaded
+  const list = (Array.isArray(d.leagues) ? d.leagues : []).filter(l => LEAGUE_CODE.test(l.code) && typeof l.name === 'string');
+  body.innerHTML = list.length
+    ? `<ul class="lg-list">${list.map(l => `<li><button class="lg-item" type="button" data-code="${l.code}"><b>${esc(l.name)}</b><span>${plural(+l.members, 'player')} · ${l.code}</span></button></li>`).join('')}</ul>`
+    : '<p class="note">You are not in a league yet. Start one and send your friends the link, or join one with a code.</p>';
+  body.querySelectorAll('[data-code]').forEach(b => b.onclick = () => open(b.dataset.code));
+}
+
+/* One league: Today (each player's ranked run by OVR) or This week (each player's total OVR over the last 7 days,
+   shown with their newest team). Members can invite friends or leave; anyone else who opens it can join. */
+async function league() {
+  const code = S.code, week = S.view === 'week', day = utcDay();
+  app.innerHTML = `
+  <section class="phase">
+    <div class="phase-head"><h2 id="lg-title">League</h2><span class="note" id="lg-sub">Code ${code}</span></div>
+    <div class="lb-tabs two" role="group" aria-label="League range">
+      <button type="button" data-view="today" aria-pressed="${!week}">Today</button>
+      <button type="button" data-view="week" aria-pressed="${week}">This week</button>
+    </div>
+    <div id="lbody"><p class="note">Loading the league…</p></div>
+    <div id="lg-actions"></div>
+    <div class="row"><button class="btn" id="back" type="button">Back</button></div>
+  </section>`;
+  app.querySelector('#back').onclick = () => { S = { phase: 'leagues' }; render(); };
+  app.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => { if ((b.dataset.view === 'week') !== week) { S.view = b.dataset.view; league(); } });
+  const body = app.querySelector('#lbody');
+  let d, mine;
+  try { [d, mine] = await Promise.all([api(`/api/leagues/${code}?day=${day}${week ? '&range=week' : ''}`), api('/api/leagues/mine', {})]); }
+  catch (err) { body.innerHTML = `<p class="note">${esc(err.message)}</p>`; return; }
+  if (S === null || S.phase !== 'league' || S.code !== code || (S.view === 'week') !== week) return; // left or switched tab
+  const members = Number.isInteger(d.members) ? d.members : 0;
+  const member = Array.isArray(mine.leagues) && mine.leagues.some(l => l.code === code);
+  app.querySelector('#lg-title').textContent = typeof d.name === 'string' ? d.name : 'League';
+  app.querySelector('#lg-sub').textContent = `${plural(members, 'player')} · code ${code}`;
+  const last = store.get('lastDaily', null);
+  const five = e => POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]);
+  const entries = (Array.isArray(d.entries) ? d.entries : []).filter(e => POS.every(p => BY_ID[e[p.toLowerCase() + '_id']])
+    && Number.isFinite(+e.rank) && Number.isFinite(+e.rating) && (!week || (Number.isFinite(+e.total) && Number.isInteger(e.days))));
+  /* your row: the run this browser kept (a week row shows each player's newest run) */
+  const isMine = e => last && last.day === e.day && e.rating === last.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === last.ids[i]);
+  const nameOf = e => esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)));
+  const rowHtml = e => {
+    const me = isMine(e), rec = week ? '' : recordText(recordOf(e));
+    return `
+      <li class="lb-row ${me ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
+        <div class="lb-rank" aria-label="Rank ${e.rank}">${e.rank}</div>
+        <div style="min-width:0">
+          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}${week ? `<span class="lb-day">${e.days} of 7 days</span>` : ''}</div>
+          <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
+          ${rec ? `<div class="lb-rec ${e.champion === 1 ? 'champ' : ''}">${rec}</div>` : ''}
+        </div>
+        <div class="lb-power">${(+(week ? e.total : e.rating)).toFixed(1)}<small>${week ? 'Total' : 'OVR'}</small></div>
+      </li>`;
+  };
+  body.innerHTML = entries.length ? `
+    <ol class="lb">${entries.map(rowHtml).join('')}</ol>
+    <p class="note">${week ? 'Each player\'s daily OVRs over the last 7 days, added up, with their newest team.' : 'Today\'s ranked runs in this league, by OVR.'} Tied players share a rank.</p>`
+    : `<p class="note">No one in this league has played ${week ? 'the ranked daily this week' : 'today\'s ranked daily'} yet.</p>`;
+  const actions = app.querySelector('#lg-actions');
+  const url = `${location.origin}/l/${code}`;
+  actions.innerHTML = member ? `
+    <p class="note lg-invite">Invite link: <b>${esc(url.replace(/^https?:\/\//, ''))}</b></p>
+    <div class="row"><button class="btn" id="lg-share" type="button">Invite friends</button><button class="btn ghost small" id="lg-leave" type="button">Leave league</button></div>`
+    : `<div class="row"><button class="btn" id="lg-joinbtn" type="button">Join this league</button></div>`;
+  const joinBtn = actions.querySelector('#lg-joinbtn');
+  if (joinBtn) joinBtn.onclick = async () => {
+    joinBtn.disabled = true;
+    try { await api('/api/leagues/join', { code }); league(); } catch (err) { say(err.message); joinBtn.disabled = false; }
+  };
+  const share = actions.querySelector('#lg-share');
+  if (share) share.onclick = () => {
+    const data = { title: d.name, text: `Join ${d.name}, my Poké Hoops league.`, url };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) { navigator.share(data).catch(() => {}); return; } // closing the sheet rejects
+    navigator.clipboard.writeText(`${data.text} ${url}`).then(() => { share.textContent = 'Link copied'; }, () => say(`Copy this link: ${url}`));
+  };
+  const leave = actions.querySelector('#lg-leave');
+  if (leave) leave.onclick = async () => {
+    if (!leave.dataset.sure) { leave.dataset.sure = '1'; leave.textContent = 'Tap again to leave'; return; } // two taps, no pop-up
+    try { await api('/api/leagues/leave', { code }); S = { phase: 'leagues' }; render(); } catch (err) { say(err.message); }
+  };
 }
 
 async function watchRun(runId) {
@@ -1408,5 +1544,10 @@ document.getElementById('help-close').onclick = closeHelp;
 helpDlg.addEventListener('click', e => { if (e.target === helpDlg) closeHelp(); }); /* tap outside the guide closes it */
 
 document.getElementById('home-btn').onclick = () => { S = null; render(); };
+{
+  const u = new URL(location.href), code = (u.searchParams.get('league') || '').trim().toUpperCase();
+  if (u.searchParams.has('league')) { u.searchParams.delete('league'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  if (LEAGUE_CODE.test(code)) S = { phase: 'league', code, view: 'today' };
+}
 render();
 </script>

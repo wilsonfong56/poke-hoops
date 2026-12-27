@@ -52,15 +52,15 @@ const isUniqueViolation = (e: unknown) => String(e).includes('UNIQUE constraint 
 /* Team names are public, so: up to 24 letters, numbers, spaces and a little punctuation, and a profanity filter. */
 const profanity = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
 const TEAM_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .'&!?-]*$/u;
-function teamNameFrom(v: unknown): string | null {
+function teamNameFrom(v: unknown, kind: 'team' | 'league' = 'team'): string | null {
   if (v === undefined || v === null || v === '') return null;
-  if (typeof v !== 'string') throw new HttpError(400, 'The team name must be text.');
+  if (typeof v !== 'string') throw new HttpError(400, `The ${kind} name must be text.`);
   const name = v.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (!name) return null;
   if (name.length > 24 || !TEAM_NAME.test(name)) {
-    throw new HttpError(400, 'Team names can be up to 24 letters, numbers and spaces.');
+    throw new HttpError(400, `${kind === 'team' ? 'Team' : 'League'} names can be up to 24 letters, numbers and spaces.`);
   }
-  if (profanity.hasMatch(name)) throw new HttpError(400, 'Please pick a different team name.');
+  if (profanity.hasMatch(name)) throw new HttpError(400, `Please pick a different ${kind} name.`);
   return name;
 }
 const MAX_BODY_BYTES = 2048; // the largest real request (a submit with a team name) is about 250 bytes
@@ -365,6 +365,125 @@ async function leaderboard(env: Env, url: URL) {
   return { day, range, from, entries: results };
 }
 
+/* Friend leagues (migration 0010): a name and an invite code. Members compare their ranked daily runs: today by
+   OVR, this week by the total of their daily OVRs, so playing every day counts. Player ids are never sent: a member
+   shows up as their team, as on the leaderboard. */
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L, so a code read aloud or typed isn't misread
+const LEAGUE_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+const MAX_MEMBERS = 50, MAX_LEAGUES_JOINED = 20, MAX_LEAGUES_CREATED = 5;
+function newLeagueCode() {
+  let code = '';
+  while (code.length < 6) {
+    for (const b of crypto.getRandomValues(new Uint8Array(8))) {
+      if (b < 248 && code.length < 6) code += CODE_LETTERS[b % 31]; // 248 = 8 x 31, so every letter is equally likely
+    }
+  }
+  return code;
+}
+function leagueCodeFrom(v: unknown): string {
+  const code = typeof v === 'string' ? v.trim().toUpperCase() : '';
+  if (!LEAGUE_CODE.test(code)) throw new HttpError(400, 'A league code is 6 letters and numbers.');
+  return code;
+}
+async function leagueCounts(env: Env, playerId: string) {
+  return (await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM league_members WHERE player_id = ?) AS joined, (SELECT COUNT(*) FROM leagues WHERE created_by = ?) AS created`,
+  ).bind(playerId, playerId).first<{ joined: number; created: number }>())!;
+}
+
+/* POST /api/leagues {playerId, name} -> a new league, with this player in it. */
+async function createLeague(env: Env, req: Request) {
+  const b = await body(req);
+  const playerId = playerIdFrom(b);
+  const name = teamNameFrom(b.name, 'league');
+  if (!name) throw new HttpError(400, 'Give the league a name.');
+  const n = await leagueCounts(env, playerId);
+  if (n.created >= MAX_LEAGUES_CREATED) throw new HttpError(403, `You can make up to ${MAX_LEAGUES_CREATED} leagues.`);
+  if (n.joined >= MAX_LEAGUES_JOINED) throw new HttpError(403, `You can be in up to ${MAX_LEAGUES_JOINED} leagues. Leave one first.`);
+  await env.DB.prepare('INSERT OR IGNORE INTO players (id) VALUES (?)').bind(playerId).run();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newLeagueCode();
+    try {
+      await env.DB.batch([ // one transaction: a taken code rolls both back
+        env.DB.prepare('INSERT INTO leagues (id, name, created_by) VALUES (?, ?, ?)').bind(code, name, playerId),
+        env.DB.prepare('INSERT INTO league_members (league_id, player_id) VALUES (?, ?)').bind(code, playerId),
+      ]);
+      return { code, name, members: 1 };
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e; // the code was taken: draw another
+    }
+  }
+  throw new HttpError(503, 'Could not make a league code. Try again.');
+}
+
+/* POST /api/leagues/join {playerId, code} -> joins (joining twice is fine) and returns the league. */
+async function joinLeague(env: Env, req: Request) {
+  const b = await body(req);
+  const playerId = playerIdFrom(b), code = leagueCodeFrom(b.code);
+  const league = await env.DB.prepare(
+    `SELECT name, (SELECT COUNT(*) FROM league_members WHERE league_id = leagues.id) AS members,
+            EXISTS (SELECT 1 FROM league_members WHERE league_id = leagues.id AND player_id = ?) AS already
+       FROM leagues WHERE id = ?`,
+  ).bind(playerId, code).first<{ name: string; members: number; already: number }>();
+  if (!league) throw new HttpError(404, 'No league with that code. Check it and try again.');
+  if (league.already) return { code, name: league.name, members: league.members };
+  if (league.members >= MAX_MEMBERS) throw new HttpError(403, `That league is full (${MAX_MEMBERS} players).`);
+  if ((await leagueCounts(env, playerId)).joined >= MAX_LEAGUES_JOINED) {
+    throw new HttpError(403, `You can be in up to ${MAX_LEAGUES_JOINED} leagues. Leave one first.`);
+  }
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO players (id) VALUES (?)').bind(playerId),
+    env.DB.prepare('INSERT OR IGNORE INTO league_members (league_id, player_id) VALUES (?, ?)').bind(code, playerId),
+  ]);
+  return { code, name: league.name, members: league.members + 1 };
+}
+
+/* POST /api/leagues/leave {playerId, code} */
+async function leaveLeague(env: Env, req: Request) {
+  const b = await body(req);
+  const playerId = playerIdFrom(b), code = leagueCodeFrom(b.code);
+  await env.DB.prepare('DELETE FROM league_members WHERE league_id = ? AND player_id = ?').bind(code, playerId).run();
+  return { left: true };
+}
+
+/* POST /api/leagues/mine {playerId} -> the player's leagues, newest joined first. */
+async function myLeagues(env: Env, req: Request) {
+  const playerId = playerIdFrom(await body(req));
+  const { results } = await env.DB.prepare(
+    `SELECT l.id AS code, l.name, (SELECT COUNT(*) FROM league_members x WHERE x.league_id = l.id) AS members
+       FROM league_members m JOIN leagues l ON l.id = m.league_id WHERE m.player_id = ? ORDER BY m.joined_at DESC, l.id`,
+  ).bind(playerId).all();
+  return { leagues: results };
+}
+
+/* GET /api/leagues/:code?day=&range=day|week -> the league and its standings. Anyone with the code can look: the
+   invite page shows them before joining. Week rows carry each member's total, days played and newest team. */
+async function leagueStandings(env: Env, code: string, url: URL) {
+  const day = url.searchParams.get('day') ?? today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new HttpError(400, 'day must look like 2026-10-09.');
+  const range = url.searchParams.get('range') ?? 'day';
+  if (range !== 'day' && range !== 'week') throw new HttpError(400, 'range must be day or week.');
+  const league = await env.DB.prepare(
+    `SELECT name, (SELECT COUNT(*) FROM league_members WHERE league_id = leagues.id) AS members FROM leagues WHERE id = ?`,
+  ).bind(code).first<{ name: string; members: number }>();
+  if (!league) throw new HttpError(404, 'No league with that code.');
+  const from = range === 'week' ? new Date(Date.parse(day) - 6 * 864e5).toISOString().slice(0, 10) : day;
+  const MEMBERS = 'SELECT player_id FROM league_members WHERE league_id = ?';
+  const { results } = range === 'day'
+    ? await env.DB.prepare(
+      `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, ${BOARD_COLUMNS}
+         FROM runs WHERE day = ? AND status = 'done' AND player_id IN (${MEMBERS}) ORDER BY rating DESC`,
+    ).bind(day, code).all()
+    : await env.DB.prepare(
+      `WITH w AS (SELECT player_id, SUM(rating) AS total, COUNT(*) AS days, MAX(day) AS last_day FROM runs
+                   WHERE day BETWEEN ? AND ? AND status = 'done' AND player_id IN (${MEMBERS}) GROUP BY player_id)
+       SELECT RANK() OVER (ORDER BY w.total DESC) AS rank, ROUND(w.total, 1) AS total, w.days,
+              ${BOARD_COLUMNS.split(', ').map(c => 'r.' + c).join(', ')}
+         FROM w JOIN runs r ON r.player_id = w.player_id AND r.day = w.last_day AND r.status = 'done' ORDER BY w.total DESC`,
+    ).bind(from, day, code).all();
+  return { code, name: league.name, members: league.members, day, range, from, entries: results };
+}
+
 async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'POST' && !(await env.WRITE_LIMIT.limit({ key: clientIp(req) })).success) {
@@ -374,6 +493,11 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/runs/today') return json(await todaysRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/me') return json(await me(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/leagues') return json(await createLeague(env, req));
+  const lg = url.pathname.match(/^\/api\/leagues\/(join|leave|mine)$/);
+  if (req.method === 'POST' && lg) return json(await { join: joinLeague, leave: leaveLeague, mine: myLeagues }[lg[1] as 'join' | 'leave' | 'mine'](env, req));
+  const ls = url.pathname.match(/^\/api\/leagues\/([A-Za-z0-9]{6})$/);
+  if (req.method === 'GET' && ls) return json(await leagueStandings(env, leagueCodeFrom(ls[1]), url)); // not cached: a join or a new run shows at once
   if (req.method === 'POST' && url.pathname === '/api/visit') return json(await visit(env, req));
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];

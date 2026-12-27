@@ -5,10 +5,10 @@ const base = fs.readFileSync(require('path').join(__dirname, '../dist/index.html
 const SITE = process.env.SITE || 'http://localhost:8000/';
 let failed = 0; const check = (ok, l) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${l}`); if (!ok) failed++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function page(playerId, api) {
+function page(playerId, api, path = '') {
   const html = api ? base.replace(/const API = "[^"]*";/, `const API = ${JSON.stringify(api)};`) : base;
   const errors = [];
-  const dom = new JSDOM(html, { url: SITE, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+  const dom = new JSDOM(html, { url: new URL(path, SITE).href, runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
     w.scrollTo = () => {}; w.matchMedia = () => ({ matches: true });
     // Like a browser: resolve relative URLs against the page and send the page's Origin on requests.
     w.fetch = (u, o = {}) => fetch(new URL(u, SITE), { ...o, headers: { ...(o.headers || {}), Origin: new URL(SITE).origin } });
@@ -271,6 +271,39 @@ async function draftRounds(p, n, { reroll } = {}) {
   check(p.w.eval('S.results.length') === 5 && perfectBanner.includes('won the title'), `a run that wins every game plays all five rounds before the title (${p.w.eval('S.results.length')} rounds)`);
   check(p.$('.banner.perfect .v') && p.$('.banner.perfect .v').textContent === '16-0' && perfectBanner.includes('Perfect run'), `a perfect run gets its own banner reading 16-0 (${perfectBanner.replace(/\s+/g, ' ').trim().slice(0, 90)})`);
   check(p.$('#share').textContent.includes('went 16-0 through the playoffs'), "a perfect run's dare says 16-0");
+  // 7. friend leagues: start one from home and see your ranked run in it; a friend opens the invite, joins, then leaves
+  p = page(me);
+  p.w.eval("store.set('daily', utcDay())"); p.click(p.$('#home-btn')); // the browser that played today: home fetches its team
+  await p.until(() => p.$('.mydaily'), 'home with your daily team'); // so the league can mark your run as yours
+  p.click(p.$('#lg'));
+  await p.until(() => !p.$('#lgbody').textContent.includes('Loading'), 'your leagues');
+  check(p.$('#lgbody').textContent.includes('not in a league yet'), 'Leagues starts empty, with forms to start or join one');
+  p.$('#lg-name').value = 'UI League';
+  p.$('#lg-make').dispatchEvent(new p.w.Event('submit', { bubbles: true, cancelable: true }));
+  await p.until(() => p.w.eval('S && S.phase') === 'league' && !p.$('#lbody').textContent.includes('Loading'), 'the new league');
+  const leagueCode = p.w.eval('S.code');
+  check(p.$('#lg-title').textContent === 'UI League' && /^1 player · code [A-Z2-9]{6}$/.test(p.$('#lg-sub').textContent), `starting a league opens it, with its code (${p.$('#lg-sub').textContent})`);
+  const leagueRows = p.$$('#lbody .lb-row');
+  check(leagueRows.length === 1 && leagueRows[0].classList.contains('me') && leagueRows[0].querySelector('.lb-name').textContent.includes(teamName),
+    `the league's Today shows your ranked run, marked as yours (${leagueRows.length} row)`);
+  check(p.$('.lg-invite').textContent.includes(`/l/${leagueCode}`) && !!p.$('#lg-share') && !!p.$('#lg-leave') && p.$('#chips').textContent === 'League',
+    'a member sees the invite link, Invite friends and Leave');
+  p.click(p.$('.lb-tabs [data-view="week"]'));
+  await p.until(() => p.$('.lb-tabs [data-view="week"]').getAttribute('aria-pressed') === 'true' && !p.$('#lbody').textContent.includes('Loading'), 'the league week');
+  check(p.$('#lbody .lb-day')?.textContent === '1 of 7 days' && p.$('#lbody .lb-power small')?.textContent === 'Total', "This week shows each player's total OVR and days played");
+  check(!p.errors.length, 'no script errors in leagues');
+  const friendPage = page(crypto.randomUUID(), undefined, `?league=${leagueCode.toLowerCase()}&ref=league`);
+  await friendPage.until(() => friendPage.$('#lg-joinbtn'), 'the invite');
+  check(friendPage.$('#lg-title').textContent === 'UI League' && friendPage.w.location.search === '', 'an invite link opens its league with a Join button, and the code leaves the address bar');
+  friendPage.click(friendPage.$('#lg-joinbtn'));
+  await friendPage.until(() => friendPage.$('#lg-leave'), 'joined');
+  check(friendPage.$('#lg-sub').textContent.startsWith('2 players'), `joining adds the friend (${friendPage.$('#lg-sub').textContent})`);
+  friendPage.click(friendPage.$('#lg-leave'));
+  check(friendPage.$('#lg-leave').textContent === 'Tap again to leave', 'leaving takes a second tap');
+  friendPage.click(friendPage.$('#lg-leave'));
+  await friendPage.until(() => friendPage.w.eval('S && S.phase') === 'leagues' && !friendPage.$('#lgbody').textContent.includes('Loading'), 'back to Leagues');
+  check(friendPage.$('#lgbody').textContent.includes('not in a league yet'), 'after leaving, the league is gone from the list');
+  check(!friendPage.errors.length, 'no script errors joining and leaving');
   console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

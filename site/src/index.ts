@@ -115,6 +115,45 @@ async function sharePage(req: Request, env: Env, ctx: ExecutionContext, kind: st
     <p class="note">A new daily every day at midnight UTC. Free to play, no sign-up.</p>`, meta);
 }
 
+/* ---------- league invites: /l/<code> ----------
+   What a league's invite link opens: the league's name and size, and one button into the game that opens the league
+   so the visitor can join (/?league=<code>, tagged ?ref=league so stats can count invite visits). The link preview
+   uses the site's own picture. */
+const LEAGUE = /^\/l\/([A-Za-z0-9]{6})$/;
+async function leaguePage(env: Env, code: string): Promise<Response> {
+  const missing = html(404, 'Poké Hoops', `
+  <h1>That league isn't here</h1><p>Check the link with the friend who sent it.</p>
+  <a class="btn" href="/?ref=league">Play Poké Hoops</a>`, '');
+  const res = await env.API.fetch(new Request(`https://${env.CANONICAL}/api/leagues/${code.toUpperCase()}`));
+  if (res.status === 400 || res.status === 404) return missing;
+  if (!res.ok) return html(502, 'Poké Hoops', '<h1>Something went wrong</h1><a class="btn" href="/">Play Poké Hoops</a>', '');
+  const d = await res.json() as { code: string; name: string; members: number };
+  const site = `https://${env.CANONICAL}`;
+  const title = `Join ${d.name}, a Poké Hoops league`;
+  const blurb = `${d.members} player${d.members === 1 ? '' : 's'} so far. Draft a Pokémon starting five on the ranked daily, and the league ranks you against your friends.`;
+  const meta = `
+<meta name="description" content="${esc(blurb)}">
+<meta property="og:site_name" content="Poké Hoops">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(blurb)}">
+<meta property="og:url" content="${site}/l/${d.code}">
+<meta property="og:image" content="${site}/og.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(blurb)}">
+<meta name="twitter:image" content="${site}/og.png?v=2">`;
+  return html(200, title, `
+    <p class="kick">Poké Hoops league · code ${esc(d.code)}</p>
+    <h1>${esc(d.name)}</h1>
+    <p>${esc(blurb)}</p>
+    <p>Each day, everyone plays the same ranked daily. The league ranks its players by team OVR today, and by their total OVR over the last 7 days.</p>
+    <a class="btn" href="/?league=${encodeURIComponent(d.code)}&amp;ref=league">Join the league</a>
+    <p class="note">Free to play, no sign-up. A new daily every day at midnight UTC.</p>`, meta);
+}
+
 function html(status: number, title: string, body: string, meta: string): Response {
   return new Response(`<!doctype html>
 <html lang="en"><head>
@@ -150,12 +189,14 @@ export default {
       url.hostname = env.CANONICAL;
       return Response.redirect(url.toString(), 301);
     }
-    const sh = req.method === 'GET' || req.method === 'HEAD' ? url.pathname.match(SHARE) : null;
+    const page = req.method === 'GET' || req.method === 'HEAD';
+    const sh = page ? url.pathname.match(SHARE) : null, lg = page ? url.pathname.match(LEAGUE) : null;
     const res = sh ? await sharePage(req, env, ctx, sh[1], sh[2], !!sh[3])
+      : lg ? await leaguePage(env, lg[1])
       : url.pathname.startsWith('/api/') ? await api(req, env, ctx, url) : await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(securityHeaders as Record<string, string>)) out.headers.set(k, v);
-    if (sh) out.headers.set('Content-Security-Policy', SHARE_CSP);
+    if (sh || lg) out.headers.set('Content-Security-Policy', SHARE_CSP);  // the invite page has no script either
     // Link-preview images are shown inside other sites (Reddit, Discord, iMessage), so they must be embeddable.
     if (url.pathname === '/og.png' || sh?.[3]) out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     if (env.STAGING) out.headers.set('X-Robots-Tag', 'noindex, nofollow');

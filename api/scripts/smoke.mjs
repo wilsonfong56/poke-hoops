@@ -162,6 +162,41 @@ check(stranger.status === 200 && stranger.data.streak === 0 && stranger.data.run
 const unfinishedMe = await call('/api/me', { playerId: unfinishedPlayer });
 check(unfinishedMe.status === 200 && unfinishedMe.data.streak === 0 && unfinishedMe.data.runs.length === 0, 'a started but unfinished run is not in /api/me');
 check((await call('/api/me', { playerId: 'not-a-uuid' })).status === 400, '/api/me refuses a malformed player id (400)');
+// Friend leagues: start one, join it by code, see its standings, leave it.
+const owner = probe.playerId, friend = crypto.randomUUID();
+const made = await call('/api/leagues', { playerId: owner, name: '  Smoke   League ' });
+const code = made.data.code;
+check(made.status === 200 && /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code) && made.data.name === 'Smoke League' && made.data.members === 1,
+  `a new league gets a 6-character code without look-alike letters, and a tidied name (${code}, "${made.data.name}")`);
+check((await call('/api/leagues', { playerId: owner, name: '' })).status === 400 && (await call('/api/leagues', { playerId: owner, name: 'x'.repeat(25) })).status === 400
+  && (await call('/api/leagues', { playerId: owner, name: '<b>hi</b>' })).status === 400, 'a league needs a name: up to 24 letters, numbers and spaces (400)');
+const joined = await call('/api/leagues/join', { playerId: friend, code: code.toLowerCase() });
+const joinedAgain = await call('/api/leagues/join', { playerId: friend, code });
+check(joined.status === 200 && joined.data.members === 2 && joinedAgain.status === 200 && joinedAgain.data.members === 2,
+  `a friend joins with the code (lower case works too), and joining twice changes nothing (${joined.data.members}, ${joinedAgain.data.members})`);
+check((await call('/api/leagues/join', { playerId: friend, code: 'ZZZZZZ' })).status === 404 && (await call('/api/leagues/join', { playerId: friend, code: 'ABC10O' })).status === 400,
+  'an unknown code is a 404, and one with 0, 1 or O in it a 400');
+const standing = await call(`/api/leagues/${code}`);
+const top = standing.data.entries?.[0];
+check(standing.status === 200 && standing.data.name === 'Smoke League' && standing.data.members === 2 && standing.data.entries.length === 1
+  && top.team_name === 'Smoke Test Squad' && top.rating === probe.rating && top.rank === 1,
+  `a league's Today lists only its members' runs (${standing.data.entries.length} of today's ${board.data.entries.length})`);
+check(!JSON.stringify(standing.data).includes(owner) && !JSON.stringify(standing.data).includes(friend), 'league standings never show player ids');
+const weekStanding = await call(`/api/leagues/${code}?range=week`);
+const weekTop = weekStanding.data.entries?.[0];
+check(weekStanding.status === 200 && weekStanding.data.entries.length === 1 && Math.abs(weekTop.total - probe.rating) < 0.051 && weekTop.days === 1 && weekTop.team_name === 'Smoke Test Squad',
+  `This week adds up each player's daily OVRs (${weekTop?.total} over ${weekTop?.days} day)`);
+check((await call(`/api/leagues/${code}?range=year`)).status === 400 && (await call('/api/leagues/ZZZZZZ')).status === 404 && (await call('/api/leagues/ABC10O')).status === 400,
+  'standings refuse an unknown range (400), an unknown league (404) and a malformed code (400)');
+const ownerLeagues = await call('/api/leagues/mine', { playerId: owner });
+check(ownerLeagues.status === 200 && ownerLeagues.data.leagues.length === 1 && ownerLeagues.data.leagues[0].code === code && ownerLeagues.data.leagues[0].members === 2,
+  `a player's leagues are listed with their size (${JSON.stringify(ownerLeagues.data.leagues)})`);
+const left = await call('/api/leagues/leave', { playerId: friend, code });
+const friendLeagues = await call('/api/leagues/mine', { playerId: friend });
+check(left.status === 200 && friendLeagues.data.leagues.length === 0 && (await call(`/api/leagues/${code}`)).data.members === 1, 'leaving takes the player out of the league');
+let made5 = [];
+for (let i = 0; i < 5; i++) made5.push((await call('/api/leagues', { playerId: owner, name: `Smoke League ${i + 2}` })).status);
+check(made5.join() === '200,200,200,200,403', `one player can start up to 5 leagues (${made5.join(', ')})`);
 // Free-play fives aren't saved: /api/team/<PG>-<SG>-<SF>-<PF>-<C> works out the OVR from the ids alone.
 const fiveIds = sh.data.ids.join('-');
 const team = await call(`/api/team/${fiveIds}`);
@@ -190,6 +225,12 @@ if ((page.headers.get('content-type') ?? '').startsWith('text/html')) {  // only
   check((await fetch(`${BASE}/f/${probe.runId}`)).status === 404 && (await fetch(`${BASE}/s/${fiveIds}`)).status === 404, '/s/ takes only run ids and /f/ only five Pokémon ids');
   const gone = await fetch(`${BASE}/s/${crypto.randomUUID()}`);
   check(gone.status === 404 && (await gone.text()).includes('Play Poké Hoops'), `an unknown share page is a 404 that still links to the game (${gone.status})`);
+  const invite = await fetch(`${BASE}/l/${code.toLowerCase()}`), inviteText = await invite.text();
+  check(invite.status === 200 && inviteText.includes('<h1>Smoke League</h1>') && inviteText.includes(`/?league=${code}&amp;ref=league`) && inviteText.includes('summary_large_image')
+    && inviteText.includes('1 player so far'), 'a league invite page shows the league and its size, and links into the game to join it (tagged ref=league)');
+  check(!/script-src/.test(invite.headers.get('content-security-policy') ?? ''), 'the invite page runs no scripts');
+  const noLeague = await fetch(`${BASE}/l/ZZZZZZ`);
+  check(noLeague.status === 404 && (await noLeague.text()).includes('Play Poké Hoops'), `an unknown league invite is a 404 that still links to the game (${noLeague.status})`);
 } else console.log('      (skipped /s/ page checks: this address is the bare API, not the site)');
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
