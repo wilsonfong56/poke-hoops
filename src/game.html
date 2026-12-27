@@ -297,6 +297,8 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .lb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
 .lb-tabs button { padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase }
 .lb-tabs button[aria-pressed="true"] { background: var(--jersey); color: var(--jersey-ink) }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--jersey); text-decoration: underline; cursor: pointer }
+.note.signin { margin: 0 }
 .lb-tabs.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 .lg-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 8px }
 .lg-item { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; color: var(--ink); text-align: left; font: inherit; cursor: pointer }
@@ -631,6 +633,8 @@ function home() {
     </div>
     <p class="note" style="margin:0">Ranked daily: one run a day. Your team's OVR is your score on the leaderboard.${dailyDone ? ' <b id="nextdaily"></b>' : ''}</p>
     <p class="note streak" id="streak" ${me && streakText(me) ? '' : 'hidden'}>${me ? streakText(me) : ''}</p>
+    <p class="note signin">${signedIn() ? 'Signed in with Google: your runs, streak and leagues are on every device you sign in on.'
+      : '<button class="linkbtn" id="signin" type="button">Sign in with Google</button> to keep your runs, streak and leagues on every device. Optional.'}</p>
     ${mine ? myDailyHtml(mine) : ''}
     <div class="steps">
       <div class="step"><b>1 · Draft</b><span>Spin a generation and take one of ${PICKS_PER_SPIN} Pokémon. Five rounds, ${REROLLS.gen} generation reroll and ${REROLLS.mons} Pokémon rerolls. Legendaries are rare (about 1 in 17 spins) and each has an ability.</span></div>
@@ -649,6 +653,7 @@ function home() {
   app.querySelector('#lb').onclick = () => { S = { phase: 'board', view: 'week' }; render(); };
   app.querySelector('#mine').onclick = () => { S = { phase: 'runs' }; render(); };
   app.querySelector('#lg').onclick = () => { S = { phase: 'leagues' }; render(); };
+  app.querySelector('#signin')?.addEventListener('click', signIn);
   if (rankedBefore) refreshMe().then(fresh => {
     const line = document.getElementById('streak'), button = document.getElementById('mine');
     if (!fresh || S !== null || !line) return; // the player already left home
@@ -837,6 +842,53 @@ function roles() {
   };
 }
 /* watch a finished ranked run's playoffs again, from the games the server saved (home and past runs) */
+/* ---------- optional Google sign-in ----------
+   Google's code flow with PKCE, asking only for `openid` (an account number, no email or name). The page goes to
+   Google, Google comes back to /auth/google with a one-time code, and the server trades it for the account
+   (api/src/google.ts). The browser then uses the account's player id, so its runs, streak and leagues follow the
+   person. Signing out just starts a fresh, anonymous player id in this browser. */
+const GOOGLE_CLIENT_ID = '989111083010-50vll8kvd12vdagrgs0g64ve4l08v5f4.apps.googleusercontent.com';
+const signedIn = () => store.get('signedIn', false) === true;
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function signIn() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  sessionStorage.setItem('ph:signin', JSON.stringify({ state, verifier }));
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: location.origin + '/auth/google', response_type: 'code', scope: 'openid',
+    code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account',
+  }));
+}
+/* this browser's per-player copies (today's run, the history cache) belong to the old player id once it changes */
+const forgetPlayer = () => ['daily', 'lastDaily', 'me'].forEach(k => { try { localStorage.removeItem('ph:' + k); } catch {} });
+function usePlayer(id) {
+  if (id !== playerId()) { forgetPlayer(); PLAYER = id; store.set('player', id); }
+  store.set('signedIn', true);
+}
+function signOut() {
+  forgetPlayer(); PLAYER = crypto.randomUUID(); store.set('player', PLAYER); store.set('signedIn', false);
+  S = null; render(); say('Signed out. This browser now plays as a new, anonymous player.');
+}
+/* back from Google: /auth/google?code=...&state=... (or ?error=... when the person cancelled) */
+async function finishSignIn() {
+  const u = new URL(location.href);
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('ph:signin') || 'null'); sessionStorage.removeItem('ph:signin'); } catch {}
+  history.replaceState(null, '', '/');
+  const code = u.searchParams.get('code');
+  if (!code || !saved || u.searchParams.get('state') !== saved.state) { // cancelled, or not a sign-in this tab started
+    say(u.searchParams.has('error') ? 'Sign-in cancelled.' : 'That sign-in did not come from this page. Try again.');
+    return;
+  }
+  say('Signing you in…');
+  try {
+    const d = await api('/api/auth/google', { code, verifier: saved.verifier, redirectUri: location.origin + '/auth/google' });
+    if (typeof d.playerId !== 'string' || !UUID_RE.test(d.playerId)) throw new Error('Sign-in failed. Try again.');
+    usePlayer(d.playerId);
+    S = null; render(); say('Signed in with Google.');
+  } catch (e) { say(e.message); }
+}
+
 /* This browser's ranked history from the server: streak, best streak and the newest 30 finished runs. Remembered for
    the day so home can show it at once; null if the server can't be reached. */
 async function refreshMe() {
@@ -846,6 +898,7 @@ async function refreshMe() {
   const runs = d.runs.filter(r => typeof r.runId === 'string' && UUID_RE.test(r.runId) && Array.isArray(r.ids) && r.ids.length === 5
     && r.ids.every(id => BY_ID[id]) && Number.isFinite(+r.rating) && Number.isInteger(r.rank) && Number.isInteger(r.of));
   const me = { day: utcDay(), streak: d.streak, best: d.best, playedToday: d.playedToday === true, runs };
+  if (typeof d.signedIn === 'boolean') store.set('signedIn', d.signedIn);
   store.set('me', me);
   return me;
 }
@@ -883,6 +936,11 @@ async function runs() {
     <p class="note">Rank is among that day's ranked runs (today's can still change). Runs from before December 27, 2026 have no playoff record. Your newest 30 runs.</p>`
     : '<p class="note">No finished ranked runs yet. Play the ranked daily and they show up here.</p>';
   body.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchRun(b.dataset.watch));
+  body.insertAdjacentHTML('beforeend', signedIn()
+    ? '<p class="note">Signed in with Google. <button class="linkbtn" id="signout" type="button">Sign out</button></p>'
+    : '<p class="note"><button class="linkbtn" id="signin2" type="button">Sign in with Google</button> to see these runs on your other devices too.</p>');
+  body.querySelector('#signout')?.addEventListener('click', signOut);
+  body.querySelector('#signin2')?.addEventListener('click', signIn);
 }
 
 /* ---------- friend leagues ----------
@@ -1534,6 +1592,8 @@ function openHelp() {
     <li>One run a day, resetting at midnight UTC. Your team's OVR when you start the playoffs is your score.</li>
     <li>Tied teams share a rank on the <b>Leaderboard</b>. If you reload mid-draft, you pick up where you left off with the same roster.</li>
   </ul>
+  <h3>Signing in</h3>
+  <p>Optional. <b>Sign in with Google</b> keeps your ranked runs, streak and leagues on every device you sign in on. Poké Hoops gets only an account number from Google, never your email or name.</p>
   <h3>Free play</h3>
   <p>Press <b>Play</b> any time, as often as you like. It isn't ranked.</p>`;
   if (helpDlg.showModal) helpDlg.showModal(); else helpDlg.setAttribute('open', '');
@@ -1550,4 +1610,5 @@ document.getElementById('home-btn').onclick = () => { S = null; render(); };
   if (LEAGUE_CODE.test(code)) S = { phase: 'league', code, view: 'today' };
 }
 render();
+if (location.pathname === '/auth/google') finishSignIn();
 </script>

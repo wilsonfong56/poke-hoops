@@ -9,6 +9,7 @@ import cardAssets from './card_assets.bin';
 import { isCrawler } from './crawlers';
 import { playoffRecord, simulatePlayoffs, type PlayoffRound } from './playoffs';
 import { streakOf } from './streak';
+import { GOOGLE_REDIRECTS, GOOGLE_TOKEN_URL, PKCE_VERIFIER, googleSubject } from './google';
 
 export interface Env {
   DB: D1Database;
@@ -19,6 +20,9 @@ export interface Env {
   START_LIMIT: RateLimit;       // run starts, per IP per minute
   ALERT_EMAIL?: SendEmail;      // production only: breakout-day email (src/alerts.ts)
   ALERT_TO?: string;            // secret: the verified address that email goes to
+  GOOGLE_CLIENT_ID?: string;    // Google sign-in (public; wrangler.toml)
+  GOOGLE_CLIENT_SECRET?: string; // secret: `wrangler secret put GOOGLE_CLIENT_SECRET`; without it sign-in answers 503
+  GOOGLE_TOKEN_URL?: string;    // tests only (.dev.vars): a stand-in for Google's token endpoint
 }
 
 const MONS = (data as { mons: Mon[] }).mons;
@@ -122,6 +126,11 @@ async function startRun(env: Env, req: Request) {
   };
   const existing = await resume();
   if (existing) return existing;
+  // A signed-in player gets one ranked run a day across all their browsers, not one per browser.
+  const sibling = await env.DB.prepare(
+    `SELECT 1 FROM runs WHERE day = ? AND player_id IN (${SAME_PLAYER}) LIMIT 1`,
+  ).bind(day, playerId, playerId).first();
+  if (sibling) throw new HttpError(409, 'You already played today\'s ranked run on another device.');
 
   // New run: cap how many anonymous players one network can start per day, so a script can't farm the leaderboard.
   if (!(await env.START_LIMIT.limit({ key: clientIp(req) })).success) throw new HttpError(429, 'Too many new runs at once. Wait a minute and try again.');
@@ -288,7 +297,7 @@ const SAME_PLAYER = `SELECT id FROM players WHERE id = ? OR (account_id IS NOT N
 type MyRun = ShareRow & { id: string; rank: number; of: number };
 async function me(env: Env, req: Request) {
   const playerId = playerIdFrom(await body(req));
-  const [days, runs] = await env.DB.batch([
+  const [days, runs, linked] = await env.DB.batch([
     env.DB.prepare(`SELECT DISTINCT day FROM runs WHERE status = 'done' AND player_id IN (${SAME_PLAYER})`).bind(playerId, playerId),
     env.DB.prepare(
       `SELECT r.id, r.day, r.rating, r.team_name, r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id,
@@ -298,8 +307,10 @@ async function me(env: Env, req: Request) {
          FROM runs r WHERE r.status = 'done' AND r.player_id IN (${SAME_PLAYER})
         ORDER BY r.day DESC, r.rating DESC LIMIT 30`,
     ).bind(playerId, playerId),
+    env.DB.prepare('SELECT 1 FROM players WHERE id = ? AND account_id IS NOT NULL').bind(playerId),
   ]);
   return {
+    signedIn: linked.results.length > 0,
     ...streakOf((days.results as { day: string }[]).map(d => d.day), today()),
     runs: (runs.results as MyRun[]).map(r => ({
       runId: r.id, day: r.day, rating: r.rating, teamName: r.team_name, ids: [r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id],
@@ -484,6 +495,52 @@ async function leagueStandings(env: Env, code: string, url: URL) {
   return { code, name: league.name, members: league.members, day, range, from, entries: results };
 }
 
+/* POST /api/auth/google {playerId, code, verifier, redirectUri} -> {playerId}: signs this browser in with Google.
+   The account's main player is the first browser that signed in to it; every browser that signs in later switches
+   to that player id (the page stores the one returned), so runs, the streak and leagues follow the person. The
+   browser's own earlier runs stay under its old id, linked to the account, so "Your runs" and the streak still count
+   them; its league memberships move to the main player. Signing out is the page making a fresh player id. */
+async function googleSignIn(env: Env, req: Request) {
+  const b = await body(req);
+  const playerId = playerIdFrom(b);
+  const code = typeof b.code === 'string' && b.code.length > 0 && b.code.length <= 512 ? b.code : '';
+  const verifier = typeof b.verifier === 'string' && PKCE_VERIFIER.test(b.verifier) ? b.verifier : '';
+  const redirectUri = typeof b.redirectUri === 'string' && GOOGLE_REDIRECTS.has(b.redirectUri) ? b.redirectUri : '';
+  if (!code || !verifier || !redirectUri) throw new HttpError(400, 'That sign-in link is broken. Try signing in again.');
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) throw new HttpError(503, 'Sign-in is not set up here yet.');
+  let token: Response;
+  try {
+    token = await fetch(env.GOOGLE_TOKEN_URL || GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code, code_verifier: verifier, redirect_uri: redirectUri, grant_type: 'authorization_code',
+        client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
+      }),
+    });
+  } catch { throw new HttpError(502, 'Could not reach Google. Try again in a minute.'); }
+  if (!token.ok) throw new HttpError(400, 'Google did not accept that sign-in. Try signing in again.');
+  const sub = googleSubject(((await token.json().catch(() => ({}))) as { id_token?: unknown }).id_token, env.GOOGLE_CLIENT_ID, Date.now() / 1000);
+  if (!sub) throw new HttpError(502, 'Google sent back a sign-in this site cannot use. Try again.');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO accounts (id, provider, provider_user_id, display_name) VALUES (?, 'google', ?, 'Google account')`)
+      .bind(crypto.randomUUID(), sub),
+    env.DB.prepare('INSERT OR IGNORE INTO players (id) VALUES (?)').bind(playerId),
+  ]);
+  const account = (await env.DB.prepare(`SELECT id FROM accounts WHERE provider = 'google' AND provider_user_id = ?`).bind(sub).first<{ id: string }>())!;
+  const main = await env.DB.prepare('SELECT id FROM players WHERE account_id = ? ORDER BY created_at, id LIMIT 1').bind(account.id).first<{ id: string }>();
+  const mainId = main?.id ?? playerId;
+  const steps = [env.DB.prepare('UPDATE players SET account_id = ? WHERE id = ?').bind(account.id, playerId)];
+  if (mainId !== playerId) {
+    steps.push(
+      env.DB.prepare('INSERT OR IGNORE INTO league_members (league_id, player_id, joined_at) SELECT league_id, ?, joined_at FROM league_members WHERE player_id = ?').bind(mainId, playerId),
+      env.DB.prepare('DELETE FROM league_members WHERE player_id = ?').bind(playerId),
+    );
+  }
+  await env.DB.batch(steps);
+  return { playerId: mainId };
+}
+
 async function route(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'POST' && !(await env.WRITE_LIMIT.limit({ key: clientIp(req) })).success) {
@@ -493,6 +550,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/runs/today') return json(await todaysRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/me') return json(await me(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/auth/google') return json(await googleSignIn(env, req));
   if (req.method === 'POST' && url.pathname === '/api/leagues') return json(await createLeague(env, req));
   const lg = url.pathname.match(/^\/api\/leagues\/(join|leave|mine)$/);
   if (req.method === 'POST' && lg) return json(await { join: joinLeague, leave: leaveLeague, mine: myLeagues }[lg[1] as 'join' | 'leave' | 'mine'](env, req));

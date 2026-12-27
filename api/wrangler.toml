@@ -15,7 +15,8 @@ fallthrough = false
 [vars]
 ALLOWED_ORIGIN = "https://pokehoops.net"   # writes must come from this page (comma-separate for more)
 DAILY_RUNS_PER_IP = "20"                           # ranked runs one network (a home, a dorm) can start per day
-# Secret (set with `wrangler secret put`, never in this file): IP_SALT
+GOOGLE_CLIENT_ID = "989111083010-50vll8kvd12vdagrgs0g64ve4l08v5f4.apps.googleusercontent.com"   # Google sign-in (public)
+# Secrets (set with `wrangler secret put`, never in this file): IP_SALT, GOOGLE_CLIENT_SECRET (Google Cloud project "Poke Hoops", client "Poke Hoops web")
 
 [[d1_databases]]
 binding = "DB"
@@ -54,6 +55,7 @@ triggers = { crons = [] }   # no breakout emails from staging
 [env.staging.vars]
 ALLOWED_ORIGIN = "https://dev.pokehoops.net"
 DAILY_RUNS_PER_IP = "100"   # higher than production so testing ranked runs doesn't hit the cap
+GOOGLE_CLIENT_ID = "989111083010-50vll8kvd12vdagrgs0g64ve4l08v5f4.apps.googleusercontent.com"   # Google sign-in (public)
 
 [[env.staging.d1_databases]]
 binding = "DB"

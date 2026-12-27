@@ -304,6 +304,12 @@ async function draftRounds(p, n, { reroll } = {}) {
   await friendPage.until(() => friendPage.w.eval('S && S.phase') === 'leagues' && !friendPage.$('#lgbody').textContent.includes('Loading'), 'back to Leagues');
   check(friendPage.$('#lgbody').textContent.includes('not in a league yet'), 'after leaving, the league is gone from the list');
   check(!friendPage.errors.length, 'no script errors joining and leaving');
+  // 8. optional Google sign-in: home offers it; coming back from a cancelled sign-in lands on home with a message
+  const back = page(crypto.randomUUID(), undefined, 'auth/google?error=access_denied&state=x');
+  await back.until(() => back.msg(), 'the sign-in message');
+  check(back.msg() === 'Sign-in cancelled.' && back.w.location.pathname === '/' && back.w.location.search === '' && !!back.$('#signin'),
+    `a cancelled Google sign-in returns to home, with a Sign in link still offered (${back.msg()})`);
+  check(!back.errors.length, 'no script errors coming back from Google');
   console.log(failed ? `\n${failed} failed` : '\nAll UI checks passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

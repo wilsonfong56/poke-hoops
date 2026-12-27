@@ -1,5 +1,6 @@
 // End-to-end check against a running API: plays real runs and tries every cheat we guard against.
 // Usage: npm run dev (in another terminal), then: node scripts/smoke.mjs [baseUrl]
+import http from 'node:http';
 const BASE = process.argv[2] ?? 'http://localhost:8787';
 // The page's origin, sent like a browser would. Writes from any other origin are refused.
 const ORIGIN = process.argv[3] ?? 'http://localhost:8000';
@@ -197,6 +198,47 @@ check(left.status === 200 && friendLeagues.data.leagues.length === 0 && (await c
 let made5 = [];
 for (let i = 0; i < 5; i++) made5.push((await call('/api/leagues', { playerId: owner, name: `Smoke League ${i + 2}` })).status);
 check(made5.join() === '200,200,200,200,403', `one player can start up to 5 leagues (${made5.join(', ')})`);
+// Google sign-in, locally against a stand-in for Google's token endpoint (.dev.vars points GOOGLE_TOKEN_URL at it).
+// It accepts codes "acct-<id>" and answers with an ID token for Google account <id>.
+if (LOCAL) {
+  const TEST_CLIENT = 'test-client.apps.googleusercontent.com', REDIRECT = 'https://dev.pokehoops.net/auth/google';
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const google = http.createServer((req, res) => {
+    let raw = ''; req.on('data', c => { raw += c; });
+    req.on('end', () => {
+      const f = new URLSearchParams(raw), code = f.get('code') ?? '';
+      const ok = req.url === '/token' && f.get('client_id') === TEST_CLIENT && f.get('client_secret') === 'test-secret' && f.get('redirect_uri') === REDIRECT
+        && f.get('grant_type') === 'authorization_code' && (f.get('code_verifier') ?? '').length >= 43 && code.startsWith('acct-');
+      res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' });
+      res.end(ok ? JSON.stringify({ id_token: `${b64({ alg: 'RS256' })}.${b64({ iss: 'https://accounts.google.com', aud: TEST_CLIENT, sub: code.slice(5), exp: Math.floor(Date.now() / 1000) + 600 })}.sig` })
+        : '{"error":"invalid_grant"}');
+    });
+  });
+  await new Promise(r => google.listen(8799, r));
+  const verifier = 'v'.repeat(43), account = `acct-${Date.now()}`;
+  const signIn = (playerId, code = account, extra = {}) => call('/api/auth/google', { playerId, code, verifier, redirectUri: REDIRECT, ...extra });
+  check((await signIn(friend, account, { redirectUri: 'https://evil.example/auth/google' })).status === 400 && (await signIn(friend, account, { verifier: 'short' })).status === 400,
+    'sign-in refuses a return address that is not ours, or a malformed PKCE verifier (400)');
+  check((await signIn(friend, 'nope')).status === 400, 'a code Google rejects is not a sign-in (400)');
+  // The first browser to sign in (the probe, which played today and owns a league) becomes the account's main player.
+  const first = await signIn(owner);
+  check(first.status === 200 && first.data.playerId === owner, `the first browser to sign in keeps its own player id (${first.status})`);
+  const meSigned = await call('/api/me', { playerId: owner });
+  check(meSigned.data.signedIn === true && (await call('/api/me', { playerId: friend })).data.signedIn === false, '/api/me says which browsers are signed in');
+  // A second browser that joined a league on its own signs in to the same account: it switches to the main player.
+  const second = crypto.randomUUID();
+  await call('/api/leagues/join', { playerId: second, code });
+  const switched = await signIn(second);
+  check(switched.status === 200 && switched.data.playerId === owner, 'a second browser signing in to the same account is given the main player id');
+  const secondMe = await call('/api/me', { playerId: second });
+  check(secondMe.data.signedIn === true && secondMe.data.runs.length === 1 && secondMe.data.runs[0].runId === probe.runId && secondMe.data.streak === 1,
+    `that browser's history includes the account's runs and streak (${secondMe.data.runs.length} run, streak ${secondMe.data.streak})`);
+  check((await call('/api/leagues/mine', { playerId: second })).data.leagues.length === 0 && (await call(`/api/leagues/${code}`)).data.members === 1,
+    "its league membership moved to the main player, which was already in (still 1 member)");
+  const again = await call('/api/runs', { playerId: second });
+  check(again.status === 409 && /another device/.test(again.data.error), `one ranked run a day per account: the second browser can't start another (${again.status})`);
+  google.close();
+} else console.log('      (skipped sign-in checks: they need the local stand-in for Google)');
 // Free-play fives aren't saved: /api/team/<PG>-<SG>-<SF>-<PF>-<C> works out the OVR from the ids alone.
 const fiveIds = sh.data.ids.join('-');
 const team = await call(`/api/team/${fiveIds}`);

@@ -154,6 +154,18 @@ async function leaguePage(env: Env, code: string): Promise<Response> {
     <p class="note">Free to play, no sign-up. A new daily every day at midnight UTC.</p>`, meta);
 }
 
+/* ---------- /privacy: what the game keeps (Google's sign-in setup links here) ---------- */
+const privacyPage = () => html(200, 'Privacy · Poké Hoops', `
+    <p class="kick">Poké Hoops</p>
+    <h1>Privacy</h1>
+    <p>Poké Hoops is a free fan game. It has no ads and no trackers, and it never sells or shares data.</p>
+    <p><b>What it keeps.</b> A random id made by your browser (no name, no email), the ranked runs you play (your five Pokémon, team name, scores and playoff games), the names of leagues you start and which leagues you are in, and, for counting daily visitors, the day of each visit with where the link came from and a salted one-way hash of your network address that changes every day.</p>
+    <p><b>Signing in with Google is optional.</b> If you do, Google tells the game only an account number for your Google account. The game never sees your email, name or picture, and keeps that number only to link your browsers together.</p>
+    <p><b>Where it lives.</b> On Cloudflare, which hosts the game. Your browser keeps your id and your free-play stats in its own storage.</p>
+    <p><b>Removing it.</b> Clearing this site's data in your browser gives you a fresh anonymous id. To have your runs and sign-in removed from the server, open an issue at <a href="https://github.com/wilsonfong56/poke-hoops/issues">github.com/wilsonfong56/poke-hoops/issues</a> with your team name and the day you played.</p>
+    <a class="btn" href="/">Play Poké Hoops</a>
+    <p class="note">Updated December 27, 2026.</p>`, '<meta name="description" content="What Poké Hoops keeps, and what it never does.">');
+
 function html(status: number, title: string, body: string, meta: string): Response {
   return new Response(`<!doctype html>
 <html lang="en"><head>
@@ -191,12 +203,16 @@ export default {
     }
     const page = req.method === 'GET' || req.method === 'HEAD';
     const sh = page ? url.pathname.match(SHARE) : null, lg = page ? url.pathname.match(LEAGUE) : null;
+    const privacy = page && url.pathname === '/privacy';
     const res = sh ? await sharePage(req, env, ctx, sh[1], sh[2], !!sh[3])
       : lg ? await leaguePage(env, lg[1])
+      : privacy ? privacyPage()
+      // Google sends people back to /auth/google?code=...: that is the game page, which finishes the sign-in.
+      : page && url.pathname === '/auth/google' ? await env.ASSETS.fetch(new Request(new URL('/', url), req))
       : url.pathname.startsWith('/api/') ? await api(req, env, ctx, url) : await env.ASSETS.fetch(req);
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(securityHeaders as Record<string, string>)) out.headers.set(k, v);
-    if (sh || lg) out.headers.set('Content-Security-Policy', SHARE_CSP);  // the invite page has no script either
+    if (sh || lg || privacy) out.headers.set('Content-Security-Policy', SHARE_CSP);  // the invite page has no script either
     // Link-preview images are shown inside other sites (Reddit, Discord, iMessage), so they must be embeddable.
     if (url.pathname === '/og.png' || sh?.[3]) out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     if (env.STAGING) out.headers.set('X-Robots-Tag', 'noindex, nofollow');
