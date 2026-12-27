@@ -191,6 +191,16 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('#md-share'));
   check(shared && shared.url === runUrl, `home's Share sends this run's link (${shared && shared.url})`);
   check(p.$('.mydaily a.btn').getAttribute('href') === new URL(runUrl).pathname, 'home links to this run\'s result card');
+  // your ranked history: the streak on home, and Your runs with this run, its record and its result card
+  await p.until(() => !p.$('#streak').hidden && !p.$('#mine').hidden, 'streak line and the Your runs button');
+  check(/1-day.* ranked streak/.test(p.$('#streak').textContent), `home shows the ranked streak (${p.$('#streak').textContent})`);
+  p.click(p.$('#mine'));
+  await p.until(() => p.$$('#rbody .lb-row').length, 'your runs');
+  const runRow = p.$('#rbody .lb-row');
+  check(p.$$('#rbody .lb-row').length === 1 && runRow.querySelector('.lb-name').textContent.includes(teamName) && runRow.querySelector('.lb-rec').textContent === recLine
+    && runRow.querySelector('a.btn').getAttribute('href') === new URL(runUrl).pathname && !!runRow.querySelector('[data-watch]'),
+    `Your runs lists today's run with its record, replay and result card (${runRow.querySelector('.lb-name').textContent})`);
+  p.click(p.$('#back'));
   check(!p.errors.length, 'no script errors on the ranked path');
 
   // 2. second ranked attempt the same day

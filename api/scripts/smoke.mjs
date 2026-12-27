@@ -78,7 +78,7 @@ async function playRun({ cheat } = {}) {
     check(twice.status === 409, `can't submit the same run twice (${twice.status})`);
     const again = await call('/api/runs', { playerId });
     check(again.status === 409, `one ranked run per player per day (${again.status})`);
-    return { ...withScore.data, runId: start.data.runId };
+    return { ...withScore.data, runId: start.data.runId, playerId };
   }
   return (await call(`${run}/submit`, { playerId, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) })).data;
 }
@@ -144,10 +144,24 @@ check(card.status === 200 && card.headers.get('content-type') === 'image/png' &&
 const w = new DataView(cardBytes.buffer);
 check(w.getUint32(16) === 1200 && w.getUint32(20) === 630, `the share card is 1200x630 (${w.getUint32(16)}x${w.getUint32(20)})`);
 check((await call(`/api/share/${crypto.randomUUID()}`)).status === 404, 'an unknown run has no share page (404)');
-const unfinished = await call('/api/runs', { playerId: crypto.randomUUID() });
+const unfinishedPlayer = crypto.randomUUID();
+const unfinished = await call('/api/runs', { playerId: unfinishedPlayer });
 check((await call(`/api/share/${unfinished.data.runId}`)).status === 404, 'an unfinished run has no share page (404)');
 check((await call(`/api/share/${crypto.randomUUID()}/playoffs`)).status === 404 && (await call(`/api/share/${unfinished.data.runId}/playoffs`)).status === 404,
   'an unknown or unfinished run has no playoffs to watch (404)');
+// A player's own history: POST /api/me gives the streak and the finished runs with rank and record.
+const mine = await call('/api/me', { playerId: probe.playerId });
+const myRun = mine.data.runs?.[0];
+check(mine.status === 200 && mine.data.streak === 1 && mine.data.best === 1 && mine.data.playedToday === true && mine.data.runs.length === 1,
+  `/api/me has today's run and a 1-day streak (${JSON.stringify({ streak: mine.data.streak, best: mine.data.best, runs: mine.data.runs?.length })})`);
+check(myRun && myRun.runId === probe.runId && myRun.rating === probe.rating && myRun.rank === sh.data.rank && myRun.of === sh.data.of
+  && JSON.stringify(myRun.record) === JSON.stringify(probe.record) && myRun.teamName === 'Smoke Test Squad',
+  `/api/me's run matches its share data (#${myRun?.rank} of ${myRun?.of}, ${myRun && `${myRun.record?.wins}-${myRun.record?.losses}`})`);
+const stranger = await call('/api/me', { playerId: crypto.randomUUID() });
+check(stranger.status === 200 && stranger.data.streak === 0 && stranger.data.runs.length === 0, 'a player with no finished runs has no streak and no runs');
+const unfinishedMe = await call('/api/me', { playerId: unfinishedPlayer });
+check(unfinishedMe.status === 200 && unfinishedMe.data.streak === 0 && unfinishedMe.data.runs.length === 0, 'a started but unfinished run is not in /api/me');
+check((await call('/api/me', { playerId: 'not-a-uuid' })).status === 400, '/api/me refuses a malformed player id (400)');
 // Free-play fives aren't saved: /api/team/<PG>-<SG>-<SF>-<PF>-<C> works out the OVR from the ids alone.
 const fiveIds = sh.data.ids.join('-');
 const team = await call(`/api/team/${fiveIds}`);

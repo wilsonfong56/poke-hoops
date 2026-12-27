@@ -39,12 +39,23 @@ screens = {
         "setTimeout(() => document.querySelectorAll('.side [data-mon]')[1].click(), 300);"),
     'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.playoffs = simulatePlayoffs(S.lineup, randomSeed()); S.opp = oppFor(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
 }
+# your ranked history (POST /api/me): a 3-day streak and three runs, one from before the server kept playoff records
+ME = (
+    "const ago = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);"
+    "const ME = { streak: 3, best: 5, playedToday: true, runs: ["
+    "{ runId: '8d82656d-1d67-4cc8-826d-74b4c1fb29a8', day: utcDay(), rating: 80.1, teamName: 'Wilson Ballers', ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), rank: 4, of: 23, record: { wins: 9, losses: 6, rounds: 4, champion: false } },"
+    "{ runId: '5f0e1c2a-7b3d-4e8f-9a6b-1c2d3e4f5a6b', day: ago(1), rating: 92.4, teamName: 'Paldea Monarchs', ids: ids(['Greninja','Gengar','Lucario','Garchomp','Snorlax']), rank: 1, of: 19, record: { wins: 16, losses: 0, rounds: 5, champion: true } },"
+    "{ runId: '0a1b2c3d-4e5f-4a7b-8c9d-0e1f2a3b4c5d', day: ago(2), rating: 77.0, teamName: null, ids: ids(['Jolteon','Starmie','Machamp','Golem','Steelix']), rank: 12, of: 30, record: null }] };")
 screens['home-daily-done'] = (  # home after the ranked daily: your team with its rank, Share and Copy
     "const ids = n => n.map(x => MONS.find(m => m.name === x).id);"
-    "api = async u => u.startsWith('/api/share/') ? { rank: 4, of: 23 } : { entries: [] };"
+    + ME + "api = async u => u === '/api/me' ? ME : u.startsWith('/api/share/') ? { rank: 4, of: 23 } : { entries: [] };"
     "store.set('daily', utcDay());"
     "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers', runId: '8d82656d-1d67-4cc8-826d-74b4c1fb29a8', record: { wins: 9, losses: 6, rounds: 4, champion: false }, recap: ['🟩 Play-In 1-0', '🟥 First Round 2-4', 'MVP: Garchomp'] });"
     "render(); setTimeout(() => document.querySelector('.mydaily').scrollIntoView(), 300);")
+screens['runs'] = (
+    "const ids = n => n.map(x => MONS.find(m => m.name === x).id);" + ME +
+    "api = async u => u === '/api/me' ? ME : { entries: [] };"
+    "S = { phase: 'runs' }; render();")
 screens['leaderboard-week'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'week' }; render();")  # the This week tab, as opened from home
 assert screens['leaderboard-week'] != screens['leaderboard']
 screens['leaderboard-club'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'perfect' }; render();")  # the 16-0 club tab

@@ -8,6 +8,7 @@ import { renderCard } from './card';
 import cardAssets from './card_assets.bin';
 import { isCrawler } from './crawlers';
 import { playoffRecord, simulatePlayoffs, type PlayoffRound } from './playoffs';
+import { streakOf } from './streak';
 
 export interface Env {
   DB: D1Database;
@@ -280,6 +281,33 @@ async function todaysRun(env: Env, req: Request) {
   return { runId: run.id, ...(await share(env, run.id)) };
 }
 
+/* POST /api/me {playerId} -> this player's ranked history: the streak and best streak (src/streak.ts) and the newest
+   30 finished runs, each with its rank among that day's runs and its playoff record. Browsers linked to one account
+   by sign-in count as one player. */
+const SAME_PLAYER = `SELECT id FROM players WHERE id = ? OR (account_id IS NOT NULL AND account_id = (SELECT account_id FROM players WHERE id = ?))`;
+type MyRun = ShareRow & { id: string; rank: number; of: number };
+async function me(env: Env, req: Request) {
+  const playerId = playerIdFrom(await body(req));
+  const [days, runs] = await env.DB.batch([
+    env.DB.prepare(`SELECT DISTINCT day FROM runs WHERE status = 'done' AND player_id IN (${SAME_PLAYER})`).bind(playerId, playerId),
+    env.DB.prepare(
+      `SELECT r.id, r.day, r.rating, r.team_name, r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id,
+              r.playoff_wins, r.playoff_losses, r.playoff_rounds, r.champion,
+              (SELECT COUNT(*) FROM runs x WHERE x.day = r.day AND x.status = 'done' AND x.rating > r.rating) + 1 AS rank,
+              (SELECT COUNT(*) FROM runs x WHERE x.day = r.day AND x.status = 'done') AS of
+         FROM runs r WHERE r.status = 'done' AND r.player_id IN (${SAME_PLAYER})
+        ORDER BY r.day DESC, r.rating DESC LIMIT 30`,
+    ).bind(playerId, playerId),
+  ]);
+  return {
+    ...streakOf((days.results as { day: string }[]).map(d => d.day), today()),
+    runs: (runs.results as MyRun[]).map(r => ({
+      runId: r.id, day: r.day, rating: r.rating, teamName: r.team_name, ids: [r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id],
+      rank: r.rank, of: r.of, record: recordOf(r),
+    })),
+  };
+}
+
 /* GET /api/share/:runId -> one finished ranked run, for its share page (pokehoops.net/s/<runId>): the team, its OVR,
    and its rank among that day's runs (still moving until the day ends; `final` says whether it has). */
 type ShareRow = {
@@ -345,6 +373,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   const m = url.pathname.match(/^\/api\/runs\/([0-9a-f-]{36})\/(spin|pick|submit)$/);
   if (req.method === 'POST' && url.pathname === '/api/runs') return json(await startRun(env, req));
   if (req.method === 'POST' && url.pathname === '/api/runs/today') return json(await todaysRun(env, req));
+  if (req.method === 'POST' && url.pathname === '/api/me') return json(await me(env, req));
   if (req.method === 'POST' && url.pathname === '/api/visit') return json(await visit(env, req));
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];
