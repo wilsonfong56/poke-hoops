@@ -2,14 +2,16 @@
 // Counts ranked players only: free play never touches the server.
 import { execFileSync } from 'node:child_process';
 
-function query(sql, tries = 3) {
+// One wrangler call can run several statements; queryAll returns one result list per statement.
+function query(sql) { return queryAll(sql)[0]; }
+function queryAll(sql, tries = 3) {
   let out;
   try {
     out = execFileSync('./node_modules/.bin/wrangler',
       ['d1', 'execute', 'poke-hoops', '--remote', '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (e) {
     // "fetch failed" is Wrangler timing out on a slow network (connections sometimes take 5-20 s on shared Wi-Fi), so try again
-    if (tries > 1 && /fetch failed/.test(e.stdout ?? '')) { console.error('Network hiccup reaching Cloudflare, retrying...'); return query(sql, tries - 1); }
+    if (tries > 1 && /fetch failed/.test(e.stdout ?? '')) { console.error('Network hiccup reaching Cloudflare, retrying...'); return queryAll(sql, tries - 1); }
     // wrangler prints its error as JSON on stdout; show the reason and the usual fixes instead of a stack trace.
     let reason = 'unknown error';
     try { const err = JSON.parse(e.stdout).error; reason = [err.text, ...(err.notes ?? []).map(n => n.text)].join(' '); } catch {}
@@ -23,7 +25,7 @@ function query(sql, tries = 3) {
     }
     process.exit(1);
   }
-  return JSON.parse(out)[0].results;
+  return JSON.parse(out).map(r => r.results);
 }
 
 const days = query(`
@@ -65,9 +67,58 @@ if (sources.length) {
     : s === 'card' ? 'card  (tapped through from a shared result)' : s === 'free-card' ? 'free-card  (tapped through from a shared free-play team)' : s;
   for (const r of sources) console.log(`  ${String(r.visitors).padStart(5)}  ${label(r.source)}`);
 }
+
+// Active users over longer windows, plus calendar months and weeks, in one round trip.
+// period(p) groups visits and runs by month (YYYY-MM) or by the Monday that starts the week.
+const periodSql = (p, limit) => `
+  WITH per AS (SELECT ${p} AS p, visitor_id, COUNT(DISTINCT day) AS days FROM visits GROUP BY 1, 2),
+       f AS (SELECT visitor_id, MIN(day) AS day FROM visits GROUP BY visitor_id),
+       fp AS (SELECT visitor_id, ${p} AS p FROM f),
+       r AS (SELECT ${p} AS p, COUNT(DISTINCT player_id) AS ranked, COUNT(DISTINCT CASE WHEN status = 'done' THEN player_id END) AS finished FROM runs GROUP BY 1)
+  SELECT per.p AS period, COUNT(*) AS visitors, SUM(fp.p = per.p) AS new_visitors, SUM(per.days >= 2) AS multi_day,
+         MAX(COALESCE(r.ranked, 0)) AS ranked, MAX(COALESCE(r.finished, 0)) AS finished
+  FROM per JOIN fp USING (visitor_id) LEFT JOIN r ON r.p = per.p GROUP BY per.p ORDER BY per.p DESC LIMIT ${limit}`;
+const [[a], months, weeks, [back]] = queryAll(`
+  SELECT (SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE day = date('now')) AS v1,
+         (SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE day >= date('now', '-6 days')) AS v7,
+         (SELECT COUNT(DISTINCT visitor_id) FROM visits WHERE day >= date('now', '-29 days')) AS v30,
+         (SELECT COUNT(*) / 30.0 FROM visits WHERE day >= date('now', '-29 days')) AS avg_daily30,
+         (SELECT COUNT(DISTINCT player_id) FROM runs WHERE day = date('now')) AS r1,
+         (SELECT COUNT(DISTINCT player_id) FROM runs WHERE day >= date('now', '-6 days')) AS r7,
+         (SELECT COUNT(DISTINCT player_id) FROM runs WHERE day >= date('now', '-29 days')) AS r30;
+  ${periodSql('substr(day, 1, 7)', 12)};
+  ${periodSql("date(day, 'weekday 0', '-6 days')", 8)};
+  WITH f AS (SELECT visitor_id, MIN(day) AS first_day FROM visits GROUP BY visitor_id)
+  SELECT COUNT(*) AS cohort,
+         SUM(EXISTS (SELECT 1 FROM visits v WHERE v.visitor_id = f.visitor_id AND v.day > f.first_day AND v.day <= date(f.first_day, '+7 days'))) AS back_7d,
+         SUM(EXISTS (SELECT 1 FROM visits v WHERE v.visitor_id = f.visitor_id AND v.day > f.first_day)) AS back_ever,
+         SUM(EXISTS (SELECT 1 FROM runs r WHERE r.player_id = f.visitor_id)) AS played_ranked
+  FROM f WHERE f.first_day <= date('now', '-8 days')`);
+
+const pct = (n, d) => d ? `${Math.round(n / d * 100)}%` : '-';
+console.log(`
+Active users (visitors / ranked players):
+  today (UTC)    ${String(a.v1).padStart(5)} / ${a.r1}
+  last 7 days    ${String(a.v7).padStart(5)} / ${a.r7}
+  last 30 days   ${String(a.v30).padStart(5)} / ${a.r30}
+  An average day in the last 30 had ${a.avg_daily30.toFixed(1)} visitors, ${pct(a.avg_daily30, a.v30)} of the 30-day total (higher = people come back more).`);
+const table = (title, label, rows) => {
+  console.log(`\n${title}\n${label.padEnd(10)}  visitors  new  2+ days  ranked  finished`);
+  for (const r of rows) console.log(`${r.period.padEnd(10)}  ${String(r.visitors).padStart(8)}  ${String(r.new_visitors).padStart(3)}  ${String(r.multi_day).padStart(7)}  ${String(r.ranked).padStart(6)}  ${String(r.finished).padStart(8)}`);
+};
+table('By month (the current month is partial):', 'month', months);
+table('By week, Monday to Sunday (the current week is partial):', 'week of', weeks);
+console.log(`
+Did first-time visitors come back? (browsers first seen 8+ days ago, so each had a full week to return)
+  ${back.cohort} first-time visitors: ${back.back_7d} (${pct(back.back_7d, back.cohort)}) came back within 7 days, ${back.back_ever} (${pct(back.back_ever, back.cohort)}) ever came back, ${back.played_ranked} (${pct(back.played_ranked, back.cohort)}) ever played a ranked daily.`);
+
 console.log(`
 visitors  = different browsers that opened the game (phone + laptop = 2; a private window = new)
 networks  = different internet connections they came from (a home Wi-Fi = 1; carriers can share one across many phones)
 ranked    = players who started the ranked daily        new = first ranked day ever
-finished  = ranked players who locked their lineup and played the playoffs
+finished  = ranked players who locked their lineup and played the playoffs (month/week: at least once)
+new       = (month/week tables) browsers whose first visit ever was in that month/week
+2+ days   = browsers that opened the game on at least two different days of that month/week
+A browser is not a person: clearing site data, a private window or a second device counts again, so
+'came back' undercounts real returning players. Before 2026-10-17 Google's crawler also counted as visitors.
 Days are UTC; a new day starts at 5 pm Pacific (summer) / 4 pm (winter). Visits are counted from 2026-10-13.`);
