@@ -16,38 +16,41 @@ screens = {
     'guide': 'openHelp();',
     'draft': "newGame(false).then(() => { S.slots[0] = MONS.find(m => m.name === 'Greninja'); S.slots[4] = MONS.find(m => m.name === 'Snorlax'); render(); document.querySelector('#spin').click(); });",
     'positions': f"S = {{ ranked: null, phase: 'roles', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); render();",
-    'playoffs': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); document.querySelector('#simall').click();",
-    'playbyplay': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.teamName = 'Galar Embers'; S.opp = makeOpp(1); render(); document.querySelector('#play1').click(); document.querySelector('#skip').click(); document.querySelector('.pbp').scrollIntoView();",
+    'playoffs': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.playoffs = simulatePlayoffs(S.lineup, 7); S.opp = oppFor(0); render(); document.querySelector('#simall').click();",
+    'playbyplay': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.teamName = 'Galar Embers'; S.playoffs = simulatePlayoffs(S.lineup, 7); S.opp = oppFor(0); render(); document.querySelector('#play1').click(); document.querySelector('#skip').click(); document.querySelector('.pbp').scrollIntoView();",
     'leaderboard': (
         "const ids = n => n.map(x => MONS.find(m => m.name === x).id);"
-        "const row = (rank, rating, name, five) => { const [pg, sg, sf, pf, c] = ids(five); return { rank, rating, team_name: name, day: new Date(Date.now() - (rank % 4) * 864e5).toISOString().slice(0, 10), pg_id: pg, sg_id: sg, sf_id: sf, pf_id: pf, c_id: c }; };"
-        "api = async () => ({ day: utcDay(), entries: ["
+        "const REC = [[16, 0, 5, 1], [16, 5, 5, 1], [14, 7, 5, 0], [9, 6, 4, 0], [3, 4, 2, 0], [0, 0, 1, 0], [null, null, null, null]];"
+        "const row = (rank, rating, name, five) => { const [pg, sg, sf, pf, c] = ids(five), [w, l, r, ch] = REC[rank - 1]; return { rank, rating, team_name: name, day: new Date(Date.now() - (rank % 4) * 864e5).toISOString().slice(0, 10), pg_id: pg, sg_id: sg, sf_id: sf, pf_id: pf, c_id: c, playoff_wins: w, playoff_losses: l, playoff_rounds: r, champion: ch }; };"
+        "api = async u => ({ day: utcDay(), entries: ["
         "row(1, 92.4, 'Paldea Monarchs', ['Greninja','Gengar','Lucario','Garchomp','Snorlax']),"
         "row(2, 89.4, null, ['Zacian','Moltres','Xurkitree','Dragonite','Cetitan']),"
         "row(3, 84.0, 'Sample Squad', ['Hawlucha','Magmortar','Chesnaught','Haxorus','Rhyperior']),"
         "row(4, 80.1, 'Wilson Ballers', ['Lucario','Gengar','Garchomp','Snorlax','Wailord']),"
         "row(5, 78.3, 'Pewter Bricks', ['Jolteon','Starmie','Machamp','Golem','Steelix']),"
         "row(6, 76.9, null, ['Weavile','Infernape','Luxray','Rhyperior','Hippowdon']),"
-        "row(7, 74.2, 'Cinnabar Heat', ['Talonflame','Delphox','Pyroar','Tyrantrum','Avalugg'])] });"
+        "row(7, 74.2, 'Cinnabar Heat', ['Talonflame','Delphox','Pyroar','Tyrantrum','Avalugg'])].filter(e => !String(u).includes('range=perfect') || (e.champion === 1 && e.playoff_losses === 0)) });"
         "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers' });"
         "S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);"),
     'profile': (
         "S = { ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: { gen: 1, mons: 2 }, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {} };"
         "S.slots = ['Greninja','Gengar','Lucario','Garchomp','Snorlax'].map(n => MONS.find(m => m.name === n));"
-        "S.lineup = S.slots.slice(); S.teamName = 'Paldea Monarchs'; S.opp = makeOpp(0); render();"
+        "S.lineup = S.slots.slice(); S.teamName = 'Paldea Monarchs'; S.playoffs = simulatePlayoffs(S.lineup, 7); S.opp = oppFor(0); render();"
         "setTimeout(() => document.querySelectorAll('.side [data-mon]')[1].click(), 300);"),
-    'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.opp = makeOpp(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
+    'results': f"S = {{ ranked: null, phase: 'bracket', slots: [null, null, null, null, null], rerolls: {{ gen: 1, mons: 2 }}, spin: null, roster: [], lineup: null, round: 0, results: [], opp: null, stats: {{}} }}; {pick5} S.lineup = S.slots.slice(); S.playoffs = simulatePlayoffs(S.lineup, randomSeed()); S.opp = oppFor(0); render(); for (let k = 0; k < 12 && S.phase !== 'done'; k++) {{ const a = document.querySelector('#simall'); if (a) a.click(); const n = document.querySelector('#next'); if (n) n.click(); }}",
 }
 screens['home-daily-done'] = (  # home after the ranked daily: your team with its rank, Share and Copy
     "const ids = n => n.map(x => MONS.find(m => m.name === x).id);"
     "api = async u => u.startsWith('/api/share/') ? { rank: 4, of: 23 } : { entries: [] };"
     "store.set('daily', utcDay());"
-    "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers', runId: '8d82656d-1d67-4cc8-826d-74b4c1fb29a8', recap: ['🟩 Play-In 1-0', '🟥 First Round 2-4', 'MVP: Garchomp'] });"
+    "store.set('lastDaily', { day: utcDay(), rating: 80.1, ids: ids(['Lucario','Gengar','Garchomp','Snorlax','Wailord']), name: 'Wilson Ballers', runId: '8d82656d-1d67-4cc8-826d-74b4c1fb29a8', record: { wins: 9, losses: 6, rounds: 4, champion: false }, recap: ['🟩 Play-In 1-0', '🟥 First Round 2-4', 'MVP: Garchomp'] });"
     "render(); setTimeout(() => document.querySelector('.mydaily').scrollIntoView(), 300);")
 screens['leaderboard-week'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'week' }; render();")  # the This week tab, as opened from home
 assert screens['leaderboard-week'] != screens['leaderboard']
+screens['leaderboard-club'] = screens['leaderboard'].replace("S = { phase: 'board' }; render(); setTimeout(() => document.querySelector('#lb-more').scrollIntoView(), 300);", "S = { phase: 'board', view: 'perfect' }; render();")  # the 16-0 club tab
+assert screens['leaderboard-club'] != screens['leaderboard']
 # a 16-0 run: playGame re-rolled until it's a win (as in tests/ui.cjs section 6), so the perfect-run banner shows
-screens['perfect'] = "{ const orig = playGame; window.playGame = (a, b) => { let g; do g = orig(a, b); while (!g.win); return g; }; } " + screens['results']
+screens['perfect'] = "{ const orig = playGame; window.playGame = (a, b, r) => { let g; do g = orig(a, b, r); while (!g.win); return g; }; } " + screens['results']
 screens['share'] = screens['results'] + " document.querySelector('#share').scrollIntoView();"  # the share text and the Share button, below the stats
 os.makedirs(out, exist_ok=True)
 site = tempfile.mkdtemp()

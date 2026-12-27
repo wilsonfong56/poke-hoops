@@ -294,7 +294,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .lb-name { font-family: var(--cond); font-weight: 800; font-size: 19px; line-height: 1.15; overflow-wrap: anywhere }
 .lb-name .you { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--jersey-ink); background: var(--jersey); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle }
 .lb-name .lb-day { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle }
-.lb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
+.lb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 12px; border: 2px solid var(--line); border-radius: 10px }
 .lb-tabs button { padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: var(--cond); font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase }
 .lb-tabs button[aria-pressed="true"] { background: var(--jersey); color: var(--jersey-ink) }
 .mydaily { text-align: left }
@@ -303,6 +303,8 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 520px; font-va
 .mydaily a.btn { display: inline-block; text-decoration: none }
 .lb-five { display: grid; grid-template-columns: repeat(5, minmax(0, 56px)); gap: 4px; margin-top: 4px }
 .lb-power { text-align: right; font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums }
+.lb-rec { font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 3px }
+.lb-rec.champ { color: var(--gold) }
 .lb-power small { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase }
 
 /* Phone layout. Kept at the END of the stylesheet so these rules win over the base rules above them. */
@@ -474,16 +476,30 @@ function edge(a, b) {
 /* ---------- rng ---------- */
 const rng = Math.random;
 const pick = arr => arr[Math.floor(rng() * arr.length)];
-function sample(pool, n, used) {
+/* the playoffs draw from a seeded generator, so a whole run can be replayed from one number: ranked playoffs are
+   played on the server with the same code (api/src/playoffs.ts) and the page only shows them. mulberry32 is integer
+   math only, so every JavaScript engine gives the same sequence. */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const randomSeed = () => Math.floor(Math.random() * 4294967296);  // free play only: ranked seeds are made on the server
+function sample(pool, n, used, rand = rng) {
   const out = [], avail = pool.filter(m => !used.has(m.id));
   while (out.length < n && avail.length) {
-    const i = Math.floor(rng() * avail.length), m = avail[i];
-    if (m.leg && rng() > .05) continue; /* legendaries are rare: about 1 in 17 spins offers one */
+    const i = Math.floor(rand() * avail.length), m = avail[i];
+    if (m.leg && rand() > .05) continue; /* legendaries are rare: about 1 in 17 spins offers one */
     out.push(m); avail.splice(i, 1);
   }
   return out;
 }
-const gauss = () => { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const gauss = (rand = rng) => { let u = 0, v = 0; while (!u) u = rand(); while (!v) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 /* ---------- storage (convenience only) ---------- */
 const store = {
@@ -527,6 +543,14 @@ const img = (m, cls = 'sprite') => `<img class="${cls}" src="${SPRITES[m.id]}" a
 const monBtn = (m, label = '', pos = '') => `<button class="monbtn" type="button" data-mon="${m.id}"${pos ? ` data-pos="${pos}"` : ''} aria-label="${m.name}: show profile">${img(m)}${label ? `<span>${label}</span>` : ''}</button>`;
 const typeTags = m => `<div class="types">${m.types.map(t => `<span class="type" style="background:${TYPE_COLOR[t]}">${t}</span>`).join('')}</div>`;
 const fmt = v => (v > 0 ? '+' : '') + v;
+/* a ranked run's playoff record in words (the server plays ranked playoffs; runs from before that have none) */
+function recordText(rec) {
+  if (!rec || !Number.isInteger(+rec.rounds) || +rec.rounds < 1 || +rec.rounds > ROUNDS.length) return '';
+  if (rec.champion) return +rec.losses ? `🏆 ${rec.wins}-${rec.losses} · Champions` : `🏆 ${rec.wins}-0 · Perfect run`;
+  return +rec.rounds === 1 ? 'Out in the Play-In' : `${rec.wins}-${rec.losses} · Lost in the ${ROUNDS[rec.rounds - 1].key}`;
+}
+const recordOf = e => e && e.playoff_rounds != null ? { wins: e.playoff_wins, losses: e.playoff_losses, rounds: e.playoff_rounds, champion: e.champion === 1 } : null;
+const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 async function newGame(ranked) {
   S = { ranked: null, phase: 'draft', slots: [null, null, null, null, null], rerolls: { ...REROLLS }, spin: null, roster: [], thrown: [], lineup: null, round: 0, results: [], opp: null, stats: {} };
@@ -568,7 +592,7 @@ function home() {
   const dailyDone = store.get('daily', null) === utcDay();
   /* today's ranked team, so it can still be seen and shared after the results screen is closed */
   const last = store.get('lastDaily', null);
-  const mine = dailyDone && last && last.day === utcDay() && typeof last.runId === 'string' && Array.isArray(last.ids) && last.ids.length === 5 && last.ids.every(id => BY_ID[id]) ? last : null;
+  const mine = dailyDone && last && last.day === utcDay() && typeof last.runId === 'string' && UUID_RE.test(last.runId) && Array.isArray(last.ids) && last.ids.length === 5 && last.ids.every(id => BY_ID[id]) ? last : null;
   /* the lineup on top: yesterday's #1 ranked team, or this fixed five (same as the link-preview image) until it loads */
   const fallback = ['Greninja', 'Gengar', 'Lucario', 'Garchomp', 'Snorlax'].map(n => MONS.find(m => m.name === n)).filter(Boolean);
   const lineupHtml = five => five.map((m, i) => `<div class="jer">${img(m)}<span class="num">${POS[i]}</span></div>`).join('');
@@ -610,7 +634,7 @@ function home() {
   else if (dailyDone) api('/api/runs/today', {}).then(d => {
     if (typeof d.runId !== 'string' || d.day !== utcDay() || !Array.isArray(d.ids) || d.ids.length !== 5 || !d.ids.every(id => BY_ID[id])) return;
     const prev = last && last.day === d.day ? last : {};
-    store.set('lastDaily', { ...prev, day: d.day, rating: d.rating, ids: d.ids, name: d.teamName || prev.name, runId: d.runId });
+    store.set('lastDaily', { ...prev, day: d.day, rating: d.rating, ids: d.ids, name: d.teamName || prev.name, runId: d.runId, record: d.record || null });
     if (S === null) render();
   }, () => {});
   /* countdown to the next daily (midnight UTC); stops once the player leaves home, and re-renders home when it unlocks */
@@ -769,17 +793,34 @@ function roles() {
     if (typed && !(typed.length <= 24 && TEAM_NAME_RE.test(typed))) { say('Team names can be up to 24 letters, numbers and spaces.'); return; }
     store.set('teamName', typed);
     S.teamName = typed || autoTeamName(L);
+    let rounds = null;
     if (S.ranked) {
       e.currentTarget.disabled = true;
       try {
+        /* the server locks the lineup, scores it, and plays the whole playoffs; this page only shows its games */
         const res = await api(`/api/runs/${S.ranked.runId}/submit`, { lineup: Object.fromEntries(POS.map((p, i) => [p, L[i].id])), teamName: S.teamName });
-        Object.assign(S.ranked, res);
+        Object.assign(S.ranked, { rating: res.rating, rank: res.rank });
         store.set('daily', utcDay());
-        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id), name: S.teamName, runId: S.ranked.runId });
+        store.set('lastDaily', { day: S.ranked.day, rating: res.rating, ids: L.map(m => m.id), name: S.teamName, runId: S.ranked.runId, record: res.record || null });
+        rounds = unpackPlayoffs(res.playoffs, L);
       } catch (err) { S.teamName = typed; roles(); say(err.message); return; }
+      if (!rounds) { S = null; render(); say('Your team is locked in and on the leaderboard, but its playoffs did not load. Use Watch the playoffs below to try again.'); return; }
     }
-    S.phase = 'bracket'; S.round = 0; S.opp = makeOpp(0); render();
+    S.playoffs = rounds || simulatePlayoffs(L, randomSeed());
+    S.phase = 'bracket'; S.round = 0; S.opp = oppFor(0); render();
   };
+}
+/* watch a finished ranked run's playoffs again, from the games the server saved (home and past runs) */
+async function watchRun(runId) {
+  let d;
+  try { d = await api(`/api/share/${encodeURIComponent(runId)}/playoffs`); }
+  catch (e) { say(e.status === 404 ? 'That run has no saved playoffs (runs from before December 27, 2026 do not).' : e.message); return; }
+  const L = Array.isArray(d.ids) && d.ids.length === 5 ? d.ids.map(id => BY_ID[id]) : [];
+  const rounds = L.length === 5 && L.every(Boolean) ? unpackPlayoffs(d.playoffs, L) : null;
+  if (!rounds) { say('Those playoffs could not be loaded.'); return; }
+  S = { ranked: { runId, day: d.day, rating: d.rating, rank: d.rank, replay: true }, phase: 'bracket', lineup: L, teamName: d.teamName || autoTeamName(L),
+    playoffs: rounds, round: 0, results: [], stats: {} };
+  S.opp = oppFor(0); render();
 }
 
 /* ---------- opponents ---------- */
@@ -793,24 +834,24 @@ function autoTeamName(L) {
   const h = L.reduce((a, m) => (a * 31 + m.id) % 1000003, 7);
   return `${home} ${NICK[h % NICK.length]}`;
 }
-function makeOpp(round) {
-  const used = new Set(S.lineup.map(m => m.id));
-  const target = ROUNDS[round].target + gauss() * 1.2;
+function makeOpp(round, lineup, rand) {
+  const used = new Set(lineup.map(m => m.id));
+  const target = ROUNDS[round].target + gauss(rand) * 1.2;
   /* start from a random five, then keep swapping one Pokémon for a random other while that moves the team's Power
      closer to the target. Random fives alone rarely reach the late-round targets (a Final opponent averaged 82.6
      against a target of 85), which made the Final no harder than the Semifinal. */
-  let t = bestAssign(sample(MONS, 5, used));
+  let t = bestAssign(sample(MONS, 5, used, rand));
   let best = { lineup: t, pw: teamPower(t) };
   for (let k = 0; k < 300 && Math.abs(best.pw - target) > .3; k++) {
     const five = best.lineup.slice();
-    five[Math.floor(rng() * 5)] = sample(MONS, 1, new Set([...used, ...five.map(m => m.id)]))[0];
+    five[Math.floor(rand() * 5)] = sample(MONS, 1, new Set([...used, ...five.map(m => m.id)]), rand)[0];
     t = bestAssign(five);
     const pw = teamPower(t);
     if (Math.abs(pw - target) < Math.abs(best.pw - target)) best = { lineup: t, pw };
   }
   const g = {}; best.lineup.forEach(m => g[m.gen] = (g[m.gen] || 0) + 1);
   const home = REGION[+Object.entries(g).sort((a, b) => b[1] - a[1])[0][0] - 1];
-  return { name: `${home} ${pick(NICK)}`, lineup: best.lineup, games: [] };
+  return { name: `${home} ${NICK[Math.floor(rand() * NICK.length)]}`, lineup: best.lineup };
 }
 
 /* ---------- simulation ---------- */
@@ -821,30 +862,69 @@ function power(L, other) {
   const e = L.reduce((a, m, i) => a + fortEdge(edge(m, other[i]), L, other), 0);
   return { power: teamPower(L), edge: Math.round(e * 0.8 * 10) / 10 };
 }
-function playGame(mine, theirs) {
+function playGame(mine, theirs, rand) {
   const a = power(mine, theirs), b = power(theirs, mine);
   const d = (a.power + a.edge) - (b.power + b.edge);
   const pWin = 1 / (1 + Math.exp(-d / 3.2));
-  const win = rng() < pWin;
-  const pace = 100 + gauss() * 5;
-  let margin = Math.max(1, Math.round(Math.abs(d * 1.1 + gauss() * 8)));
-  if (margin > 35) margin = 30 + Math.round(rng() * 5);
+  const win = rand() < pWin;
+  const pace = 100 + gauss(rand) * 5;
+  let margin = Math.max(1, Math.round(Math.abs(d * 1.1 + gauss(rand) * 8)));
+  if (margin > 35) margin = 30 + Math.round(rand() * 5);
   const total = Math.round(pace * 2.1);
   let hi = Math.round((total + margin) / 2), lo = hi - margin;
   const us = win ? hi : lo, them = win ? lo : hi;
-  return { win, us, them, box: boxScore(mine, us), oppBox: boxScore(theirs, them) };
+  return { win, us, them, box: boxScore(mine, us, rand), oppBox: boxScore(theirs, them, rand) };
 }
-function boxScore(L, pts) {
-  const usage = L.map((m, i) => Math.max(.05, (m.atk + m.spa + m.spe * .6) / 300 * (1 + (i < 2 ? .1 : 0)) * (0.75 + rng() * .5)));
+function boxScore(L, pts, rand) {
+  const usage = L.map((m, i) => Math.max(.05, (m.atk + m.spa + m.spe * .6) / 300 * (1 + (i < 2 ? .1 : 0)) * (0.75 + rand() * .5)));
   const s = usage.reduce((a, b) => a + b, 0);
   const p = usage.map(u => Math.round(u / s * pts));
   p[p.indexOf(Math.max(...p))] += pts - p.reduce((a, b) => a + b, 0);
   return L.map((m, i) => ({
     id: m.id, pts: p[i],
-    reb: Math.max(0, Math.round((sizeScore(m) / 12 + m.hp / 30) * (i >= 3 ? 1.4 : .7) * (0.7 + rng() * .6))),
-    ast: Math.max(0, Math.round((m.spe + m.spa) / 40 * (i === 0 ? 1.6 : i === 1 ? 1 : .55) * (0.7 + rng() * .6))),
+    reb: Math.max(0, Math.round((sizeScore(m) / 12 + m.hp / 30) * (i >= 3 ? 1.4 : .7) * (0.7 + rand() * .6))),
+    ast: Math.max(0, Math.round((m.spe + m.spa) / 40 * (i === 0 ? 1.6 : i === 1 ? 1 : .55) * (0.7 + rand() * .6))),
   }));
 }
+/* The whole playoff run, decided up front from one seed: each round's opponent, then games until a team has won the
+   series. Losing a series ends the run. Ranked runs are played by the server with the same code (api/src/playoffs.ts,
+   checked against this function by api/test/playoffs.test.ts), so the page can't change a ranked result. */
+function simulatePlayoffs(lineup, seed) {
+  const rand = mulberry32(seed), rounds = [];
+  for (let r = 0; r < ROUNDS.length; r++) {
+    const opp = makeOpp(r, lineup, rand), need = Math.ceil(ROUNDS[r].bo / 2), games = [];
+    let w = 0, l = 0;
+    while (w < need && l < need) { const g = playGame(lineup, opp.lineup, rand); games.push(g); if (g.win) w++; else l++; }
+    rounds.push({ name: opp.name, lineup: opp.lineup, games });
+    if (l === need) break;
+  }
+  return rounds;
+}
+/* the short form the server stores and sends: per game [win, us, them, then pts/reb/ast for your five and for theirs] */
+const packPlayoffs = rounds => rounds.map(r => ({ name: r.name, ids: r.lineup.map(m => m.id),
+  games: r.games.map(g => [g.win ? 1 : 0, g.us, g.them, ...[...g.box, ...g.oppBox].flatMap(b => [b.pts, b.reb, b.ast])]) }));
+/* the server's short form back into the shape simulatePlayoffs returns; null if anything in it doesn't fit */
+function unpackPlayoffs(packed, lineup) {
+  if (!Array.isArray(packed) || !packed.length || packed.length > ROUNDS.length) return null;
+  const box = (L, row, at) => L.map((m, i) => ({ id: m.id, pts: row[at + i * 3], reb: row[at + i * 3 + 1], ast: row[at + i * 3 + 2] }));
+  const rounds = packed.map(r => {
+    const opp = Array.isArray(r.ids) && r.ids.length === 5 ? r.ids.map(id => BY_ID[id]) : [];
+    if (!opp.every(Boolean) || opp.length !== 5 || typeof r.name !== 'string' || !Array.isArray(r.games)) return null;
+    if (!r.games.every(g => Array.isArray(g) && g.length === 33 && g.every(Number.isFinite))) return null;
+    return { name: r.name, lineup: opp, games: r.games.map(g => ({ win: g[0] === 1, us: g[1], them: g[2], box: box(lineup, g, 3), oppBox: box(opp, g, 18) })) };
+  });
+  if (!rounds.every(Boolean)) return null;
+  /* every round must be a whole series that stops the moment a team has the wins it needs; only the last round can be
+     a loss, and a run that never lost a series must have reached the Finals */
+  const whole = rounds.every((r, i) => {
+    const need = Math.ceil(ROUNDS[i].bo / 2); let w = 0, l = 0;
+    for (const g of r.games) { if (w === need || l === need) return false; if (g.win) w++; else l++; }
+    return i < rounds.length - 1 ? w === need : w === need ? rounds.length === ROUNDS.length : l === need;
+  });
+  return whole ? rounds : null;
+}
+/* one round's opponent as the bracket plays it: `games` are the ones shown so far, `all` the whole series */
+const oppFor = round => ({ name: S.playoffs[round].name, lineup: S.playoffs[round].lineup, all: S.playoffs[round].games, games: [] });
 
 /* ---------- bracket ---------- */
 function ladderHtml() {
@@ -890,7 +970,7 @@ function bracket() {
     </div>
   </section>`;
   const step = () => {
-    const g = playGame(me, O.lineup); O.games.push(g);
+    const g = O.all[O.games.length]; O.games.push(g);
     g.box.forEach(b => { const t = S.stats[b.id] ||= { pts: 0, reb: 0, ast: 0, gp: 0 }; t.pts += b.pts; t.reb += b.reb; t.ast += b.ast; t.gp++; });
   };
   const btn1 = app.querySelector('#play1'); if (btn1) btn1.onclick = () => {
@@ -913,7 +993,7 @@ function bracket() {
   };
   const nx = app.querySelector('#next'); if (nx) nx.onclick = () => {
     S.results[S.round] = { won: w === need, w, l, opp: O.name };
-    if (w === need && S.round < ROUNDS.length - 1) { S.round++; S.opp = makeOpp(S.round); bracket(); window.scrollTo({ top: 0 }); }
+    if (w === need && S.round < ROUNDS.length - 1) { S.round++; S.opp = oppFor(S.round); bracket(); window.scrollTo({ top: 0 }); }
     else finish(w === need);
   };
 }
@@ -963,6 +1043,7 @@ function confettiHtml() {
 }
 function finish(champ) {
   S.phase = 'done'; S.champ = champ;
+  if (S.ranked && S.ranked.replay) { render(); return; }  // watching a saved run again isn't another run
   const reached = champ ? ROUNDS.length : S.results.length - 1;
   const st = store.get('stats', { played: 0, titles: 0, best: -1, streak: 0 });
   st.played++; if (champ) { st.titles++; st.streak++; } else st.streak = 0;
@@ -985,8 +1066,9 @@ function done() {
   const ovr = teamPower(S.lineup).toFixed(1);  // the same OVR the server puts on the free-play share card
   const perfect = champ && !gl;
   const burst = perfect && !S.celebrated; S.celebrated = true;  // confetti once; render() redraws this screen on a theme change
-  const dare = S.ranked && perfect ? `I went ${gw}-0 through the playoffs on today's Poké Hoops daily 🏆 Perfect run, #${S.ranked.rank} with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Can you match it?`
-    : S.ranked ? `I'm #${S.ranked.rank} on today's Poké Hoops daily with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
+  const daily = S.ranked && S.ranked.day !== utcDay() ? `the ${dayLabel(S.ranked.day)} Poké Hoops daily` : "today's Poké Hoops daily";
+  const dare = S.ranked && perfect ? `I went ${gw}-0 through the playoffs on ${daily} 🏆 Perfect run, #${S.ranked.rank} with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Can you match it?`
+    : S.ranked ? `${S.ranked.day !== utcDay() ? 'I finished' : "I'm"} #${S.ranked.rank} on ${daily} with a team OVR of ${(+S.ranked.rating).toFixed(1)}. Think you can draft a better five?`
     : perfect ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-0 through the playoffs 🏆 Perfect run. Can you match it?`
     : champ ? `I drafted a Pokémon starting five with a team OVR of ${ovr} and went ${gw}-${gl} to win the title 🏆 ${goPerfect}`
     : S.results.length === 1 ? `My Pokémon starting five (team OVR ${ovr}) got knocked out in the Play-In. ${goPerfect}`
@@ -1039,7 +1121,8 @@ function done() {
 function myDailyShare(mine, rank) {
   const link = `${location.origin}/s/${encodeURIComponent(mine.runId)}`;
   const ovr = (+mine.rating).toFixed(1);
-  const dare = mine.perfect ? `I went ${TITLE_WINS}-0 through the playoffs on today's Poké Hoops daily 🏆 Perfect run${rank ? `, #${rank}` : ''} with a team OVR of ${ovr}. Can you match it?`
+  const perfect = mine.perfect || (mine.record && mine.record.champion && !+mine.record.losses);
+  const dare = perfect ? `I went ${TITLE_WINS}-0 through the playoffs on today's Poké Hoops daily 🏆 Perfect run${rank ? `, #${rank}` : ''} with a team OVR of ${ovr}. Can you match it?`
     : rank ? `I'm #${rank} on today's Poké Hoops daily with a team OVR of ${ovr}. Think you can draft a better five?`
     : `My Poké Hoops daily team has a team OVR of ${ovr}. Think you can draft a better five?`;
   const five = mine.ids.map(id => BY_ID[id]);
@@ -1057,11 +1140,12 @@ function myDailyHtml(mine) {
         <div style="min-width:0">
           <div class="lb-name">${esc(mine.name || autoTeamName(five))}</div>
           <div class="lb-five">${five.map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
+          ${recordText(mine.record) ? `<div class="lb-rec ${mine.record.champion ? 'champ' : ''}">${recordText(mine.record)}</div>` : ''}
         </div>
         <div class="lb-power">${(+mine.rating).toFixed(1)}<small>OVR</small></div>
       </li></ol>
       <pre class="share" id="md-text" hidden></pre>
-      <div class="row"><button class="btn small" id="md-share" type="button">Share</button><button class="btn ghost small" id="md-copy" type="button">Copy result</button><a class="btn ghost small" href="/s/${encodeURIComponent(mine.runId)}">Result card</a><span class="note" id="md-copied" aria-live="polite"></span></div>
+      <div class="row"><button class="btn small" id="md-share" type="button">Share</button>${mine.record ? '<button class="btn ghost small" id="md-watch" type="button">Watch the playoffs</button>' : ''}<button class="btn ghost small" id="md-copy" type="button">Copy result</button><a class="btn ghost small" href="/s/${encodeURIComponent(mine.runId)}">Result card</a><span class="note" id="md-copied" aria-live="polite"></span></div>
     </div>`;
 }
 function wireMyDaily(mine) {
@@ -1076,6 +1160,7 @@ function wireMyDaily(mine) {
     const el = app.querySelector('#md-rank'); el.textContent = rank; el.setAttribute('aria-label', `Rank ${rank} today`);
     refresh();
   }, () => {});
+  const watch = app.querySelector('#md-watch'); if (watch) watch.onclick = () => watchRun(mine.runId);
   app.querySelector('#md-share').onclick = () => {
     const { dare, link } = myDailyShare(mine, rank), data = { title: 'Poké Hoops', text: dare, url: link };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch(() => {});
@@ -1091,41 +1176,44 @@ function wireMyDaily(mine) {
 }
 
 /* ---------- leaderboard ---------- */
+const boardView = v => (v === 'week' || v === 'perfect' ? v : 'today');
 async function board() {
-  const day = utcDay(), week = S.view === 'week';
-  const shortDay = d => d === day ? 'Today' : new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const day = utcDay(), view = boardView(S.view), week = view === 'week', club = view === 'perfect';
+  const shortDay = d => d === day ? 'Today' : club ? dayLabel(d) : new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
   app.innerHTML = `
   <section class="phase">
-    <div class="phase-head"><h2>Leaderboard</h2><span class="note">${week ? 'Best ranked teams of the last 7 days' : `${day} · resets at midnight UTC`}</span></div>
+    <div class="phase-head"><h2>Leaderboard</h2><span class="note">${club ? `Ranked runs that won the title ${TITLE_WINS}-0` : week ? 'Best ranked teams of the last 7 days' : `${day} · resets at midnight UTC`}</span></div>
     <div class="lb-tabs" role="group" aria-label="Leaderboard range">
       <button type="button" data-view="week" aria-pressed="${week}">This week</button>
-      <button type="button" data-view="today" aria-pressed="${!week}">Today</button>
+      <button type="button" data-view="today" aria-pressed="${view === 'today'}">Today</button>
+      <button type="button" data-view="perfect" aria-pressed="${club}">${TITLE_WINS}-0 club</button>
     </div>
     <div id="lbody"><p class="note">Loading ranked runs…</p></div>
     <div class="row"><button class="btn" id="back" type="button">Back</button></div>
   </section>`;
   app.querySelector('#back').onclick = () => { S = null; render(); };
-  app.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => { if (b.dataset.view !== S.view) { S.view = b.dataset.view; board(); } });
+  app.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => { if (b.dataset.view !== view) { S.view = b.dataset.view; board(); } });
   const body = app.querySelector('#lbody');
   let d;
-  try { d = await api(`/api/leaderboard?day=${day}${week ? '&range=week' : ''}`); }
+  try { d = await api(`/api/leaderboard?day=${day}${club ? '&range=perfect' : week ? '&range=week' : ''}`); }
   catch (e) { body.innerHTML = `<p class="note">${esc(e.message)} Try again in a minute.</p>`; return; }
-  if (S === null || S.phase !== 'board' || (S.view === 'week') !== week) return; // the player switched tab or left while this loaded
+  if (S === null || S.phase !== 'board' || boardView(S.view) !== view) return; // the player switched tab or left while this loaded
   const mine = store.get('lastDaily', null);
   /* keep only well-formed rows: numbers for rank and rating, and five Pokémon this page knows */
   d.entries = (Array.isArray(d.entries) ? d.entries : []).filter(e => POS.every(p => BY_ID[e[p.toLowerCase() + '_id']]) && Number.isFinite(+e.rank) && Number.isFinite(+e.rating));
-  const isMine = e => mine && mine.day === (week ? e.day : day) && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
-  const missing = mine && mine.day === day && !d.entries.some(isMine);
+  const isMine = e => mine && mine.day === (week || club ? e.day : day) && e.rating === mine.rating && POS.every((p, i) => e[p.toLowerCase() + '_id'] === mine.ids[i]);
+  const missing = !club && mine && mine.day === day && !d.entries.some(isMine);
   const five = e => POS.map(p => BY_ID[e[p.toLowerCase() + '_id']]);
   const myRow = d.entries.find(isMine);
   const TOP = 5;
   const nameOf = e => esc(typeof e.team_name === 'string' && e.team_name ? e.team_name : autoTeamName(five(e)));
   const rowHtml = (e, me) => `
-      <li class="lb-row ${me ? 'me' : ''} ${+e.rank <= 3 ? 'm' + (+e.rank) : ''}">
-        <div class="lb-rank" aria-label="Rank ${e.rank}">${e.rank}</div>
+      <li class="lb-row ${me ? 'me' : ''} ${!club && +e.rank <= 3 ? 'm' + (+e.rank) : ''}">
+        <div class="lb-rank" aria-label="${club ? 'Perfect run' : `Rank ${e.rank}`}">${club ? '🏆' : e.rank}</div>
         <div style="min-width:0">
-          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}${week && e.day ? `<span class="lb-day">${shortDay(e.day)}</span>` : ''}</div>
+          <div class="lb-name">${nameOf(e)}${me ? '<span class="you">You</span>' : ''}${(week || club) && e.day ? `<span class="lb-day">${shortDay(e.day)}</span>` : ''}</div>
           <div class="lb-five">${five(e).map((m, i) => monBtn(m, POS[i], POS[i])).join('')}</div>
+          ${recordText(recordOf(e)) ? `<div class="lb-rec ${e.champion === 1 ? 'champ' : ''}">${recordText(recordOf(e))}</div>` : ''}
         </div>
         <div class="lb-power">${(+e.rating).toFixed(1)}<small>OVR</small></div>
       </li>`;
@@ -1136,11 +1224,12 @@ async function board() {
     : '';
   const draw = all => {
     body.innerHTML = d.entries.length ? `
-    ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? (week ? 'This week' : 'Today') : 'Top ' + TOP}</h3>` : ''}
+    ${pinned ? `<h3 class="lb-head">Your team</h3><ol class="lb">${pinned}</ol><h3 class="lb-head">${all ? (club ? 'Every perfect run' : week ? 'This week' : 'Today') : club ? 'Newest' : 'Top ' + TOP}</h3>` : ''}
     ${missing && !beyond ? `<p class="note">Your run (OVR ${(+mine.rating).toFixed(1)}) will show up within 30 seconds.</p>` : ''}
     <ol class="lb">${(all ? d.entries : d.entries.slice(0, TOP)).map(e => rowHtml(e, isMine(e))).join('')}</ol>
     ${d.entries.length > TOP ? `<button class="lb-toggle" id="lb-more" type="button" aria-expanded="${all}">${all ? 'Show less ▴' : 'Show all ▾'}</button>` : ''}
-    <p class="note">Tap or hover a Pokémon to see its stats. Tied teams share a rank. Updates every 30 seconds.</p>`
+    <p class="note">${club ? 'The server plays every ranked run\'s playoffs, so every record here is real. ' : ''}Tap or hover a Pokémon to see its stats.${club ? '' : ' Tied teams share a rank.'} Updates every 30 seconds.</p>`
+    : club ? `<p class="note">No ranked run has gone ${TITLE_WINS}-0 yet. The server plays every ranked run's playoffs, so the first one here will be real.</p>`
     : `<p class="note">No ranked runs yet ${week ? 'this week' : 'today'}. Play the ranked daily to be first on the board.</p>`;
     const more = body.querySelector('#lb-more');
     if (more) more.onclick = () => { draw(!all); if (all) body.scrollIntoView?.({ block: 'start' }); }; // collapsing: back to the top of the list

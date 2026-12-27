@@ -38,18 +38,15 @@ const out = dom.window.eval(`(() => {
     const reached = ROUNDS.map(() => 0), won = ROUNDS.map(() => 0); let pw = 0, legs = 0, perfect = 0;
     for (let i = 0; i < ${N}; i++) {
       const L = draft(strat); pw += teamPower(L); legs += L.some(m => m.leg);
-      S = { lineup: L, results: [] };
       let lost = 0, champ = false;
-      for (let round = 0; round < ROUNDS.length; round++) {
+      simulatePlayoffs(L, randomSeed()).forEach((r, round) => {
         reached[round]++;
-        const opp = makeOpp(round), need = Math.ceil(ROUNDS[round].bo / 2);
-        let w = 0, l = 0;
-        while (w < need && l < need) playGame(L, opp.lineup).win ? w++ : l++;
+        const need = Math.ceil(ROUNDS[round].bo / 2), l = r.games.filter(g => !g.win).length;
         lost += l;
-        if (l === need) break;
+        if (l === need) return;
         won[round]++;
         champ = round === ROUNDS.length - 1;
-      }
+      });
       if (champ && !lost) perfect++;
     }
     res[strat] = {

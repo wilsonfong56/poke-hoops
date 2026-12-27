@@ -121,6 +121,11 @@ async function draftRounds(p, n, { reroll } = {}) {
   for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const banner = p.$('.banner').textContent;
   check(/Daily rank #\d+ · OVR [\d.]+/.test(banner), `results show the server's rank and score (${banner.match(/Daily rank.*/)?.[0]})`);
+  // a ranked run's playoffs are the server's: the series on the page are the games the server saved for this run
+  const seriesShown = p.w.eval('JSON.stringify(S.results.map(r => [r.w, r.l]))');
+  const saved = await (await fetch(new URL(`${p.w.eval('API')}/api/share/${p.w.eval('S.ranked.runId')}/playoffs`, SITE))).json();
+  const seriesSaved = JSON.stringify((saved.playoffs || []).map(r => [r.games.filter(g => g[0]).length, r.games.filter(g => !g[0]).length]));
+  check(seriesShown === seriesSaved, `the bracket shows the playoffs the server played (${seriesShown})`);
   check(banner.includes(`OVR ${shownPower}`), `server score matches the OVR shown while setting positions (${shownPower})`);
   check(/#\d+ on today's Poké Hoops daily/.test(p.$('#share').textContent) && p.$('#share').textContent.includes(teamName), 'share text includes the ranked result and team name');
   const runLink = new RegExp(`${p.w.location.origin}/s/[0-9a-f-]{36}$`);
@@ -158,10 +163,27 @@ async function draftRounds(p, n, { reroll } = {}) {
   p.click(p.$('.lb-tabs [data-view="today"]'));
   await p.until(() => pressed() === 'Today' && !p.$('#lbody').textContent.includes('Loading'), 'today board again');
   check(!p.$('#lbody .lb-day'), 'Today shows no day labels');
+  check(p.$$('#lbody .lb-row').some(r => /\d+-\d+|Play-In/.test(r.querySelector('.lb-rec')?.textContent || '')), 'leaderboard rows show each run\'s playoff record');
+  p.click(p.$('.lb-tabs [data-view="perfect"]'));
+  await p.until(() => pressed() === '16-0 club' && !p.$('#lbody').textContent.includes('Loading'), 'the 16-0 club');
+  check(p.$$('#lbody .lb-row').every(r => r.querySelector('.lb-rank').textContent === '🏆' && r.querySelector('.lb-rec').textContent.includes('16-0'))
+    && (p.$$('#lbody .lb-row').length > 0 || p.$('#lbody').textContent.includes('No ranked run has gone 16-0 yet')), `the 16-0 club tab lists only perfect runs (${p.$$('#lbody .lb-row').length} so far)`);
+  p.click(p.$('.lb-tabs [data-view="today"]'));
+  await p.until(() => pressed() === 'Today' && !p.$('#lbody').textContent.includes('Loading'), 'today board after the club');
   // after leaving the results, home still shows today's team and can share it
   const runUrl = shared && shared.url;
   p.click(p.$('#home-btn'));
   check(!!p.$('.mydaily') && p.$('.mydaily .lb-name').textContent.includes(teamName) && p.$$('.mydaily .monbtn').length === 5, 'home shows your daily team (name and five Pokémon) after you leave the results');
+  const recLine = p.$('.mydaily .lb-rec')?.textContent || '';
+  check(/^(🏆 \d+-\d+ · (Champions|Perfect run)|\d+-\d+ · Lost in the .+|Out in the Play-In)$/.test(recLine), `home shows the run's playoff record (${recLine})`);
+  const playedBefore = p.w.eval('store.get("stats", {}).played');
+  p.click(p.$('#md-watch'));
+  await p.until(() => p.$('.ladder'), 'the replay');
+  for (let k = 0; k < 10 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
+  check(p.w.eval('JSON.stringify(S.results.map(r => [r.w, r.l]))') === seriesShown && p.w.eval('store.get("stats", {}).played') === playedBefore,
+    'Watch the playoffs replays the same games and does not count as another run');
+  check(/^I'm #\d+ on today's Poké Hoops daily/.test(p.$('#share').textContent), `a replay's share text is still today's ranked dare (${p.$('#share').textContent.split('\n')[0]})`);
+  p.click(p.$('#home-btn'));
   await p.until(() => /^\d+$/.test(p.$('#md-rank').textContent), 'daily rank on home');
   const mdText = p.$('#md-text').textContent;
   check(mdText.trim().endsWith(runUrl) && mdText.includes('MVP:') && /🟩|🟥/.test(mdText) && mdText.startsWith(`I'm #${p.$('#md-rank').textContent} on today's`), `home's copy text has the live rank, the bracket and this run's link (${mdText.split('\n')[0]})`);
@@ -232,7 +254,7 @@ async function draftRounds(p, n, { reroll } = {}) {
   // 6. a perfect run: every game won (playGame re-rolled until it's a win) must go through all five rounds and read 16-0
   p = page(crypto.randomUUID(), 'http://localhost:9');
   p.click(p.$('#play')); await draftRounds(p, 5);
-  p.w.eval('{ const orig = playGame; window.playGame = (a, b) => { let g; do g = orig(a, b); while (!g.win); return g; }; }');
+  p.w.eval('{ const orig = playGame; window.playGame = (a, b, r) => { let g; do g = orig(a, b, r); while (!g.win); return g; }; }');
   p.click(p.$('#go'));
   for (let k = 0; k < 20 && !p.$('.banner'); k++) { if (p.$('#simall')) p.click(p.$('#simall')); const nx = p.$('#next'); if (nx) p.click(nx); await sleep(10); }
   const perfectBanner = p.$('.banner') ? p.$('.banner').textContent : '';

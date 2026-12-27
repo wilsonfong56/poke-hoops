@@ -7,6 +7,7 @@ import { checkBreakout } from './alerts';
 import { renderCard } from './card';
 import cardAssets from './card_assets.bin';
 import { isCrawler } from './crawlers';
+import { playoffRecord, simulatePlayoffs, type PlayoffRound } from './playoffs';
 
 export interface Env {
   DB: D1Database;
@@ -235,16 +236,23 @@ async function submit(env: Env, req: Request, runId: string) {
     throw new HttpError(400, 'Each Pokémon has to play the position you drafted it at.');
   }
   const teamName = teamNameFrom(b.teamName);
-  const rating = teamPower(ids.map(id => BY_ID.get(id)!));
+  const lineupMons = ids.map(id => BY_ID.get(id)!);
+  const rating = teamPower(lineupMons);
+  // The playoffs are played here, from a seed the browser never sees before the lineup is locked.
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const playoffs = simulatePlayoffs(lineupMons, seed);
+  const record = playoffRecord(playoffs);
   const res = await env.DB.prepare(
     `UPDATE runs SET pg_id = ?, sg_id = ?, sf_id = ?, pf_id = ?, c_id = ?, rating = ?, team_name = ?, status = 'done',
-       finished_at = datetime('now') WHERE id = ? AND status = 'drafting'`,
-  ).bind(...ids, rating, teamName, runId).run();
+       finished_at = datetime('now'), playoff_seed = ?, playoff_wins = ?, playoff_losses = ?, playoff_rounds = ?,
+       champion = ?, playoffs = ? WHERE id = ? AND status = 'drafting'`,
+  ).bind(...ids, rating, teamName, seed, record.wins, record.losses, record.rounds, record.champion ? 1 : 0,
+    JSON.stringify(playoffs), runId).run();
   if (res.meta.changes !== 1) throw new HttpError(409, 'This run is already submitted.');
   const ahead = await env.DB
     .prepare(`SELECT COUNT(*) AS n FROM runs WHERE day = ? AND status = 'done' AND rating > ?`)
     .bind(run.day, rating).first<{ n: number }>();
-  return { rating, rank: (ahead?.n ?? 0) + 1 };
+  return { rating, rank: (ahead?.n ?? 0) + 1, record, playoffs };
 }
 
 /* POST /api/visit  {playerId, source?} -> count this browser once for today (daily visitors, free play included).
@@ -274,10 +282,17 @@ async function todaysRun(env: Env, req: Request) {
 
 /* GET /api/share/:runId -> one finished ranked run, for its share page (pokehoops.net/s/<runId>): the team, its OVR,
    and its rank among that day's runs (still moving until the day ends; `final` says whether it has). */
-type ShareRow = { day: string; rating: number; team_name: string | null; pg_id: number; sg_id: number; sf_id: number; pf_id: number; c_id: number };
+type ShareRow = {
+  day: string; rating: number; team_name: string | null; pg_id: number; sg_id: number; sf_id: number; pf_id: number; c_id: number;
+  playoff_wins: number | null; playoff_losses: number | null; playoff_rounds: number | null; champion: number | null;
+};
+// A run's playoff record, or null for runs finished before the server played the playoffs (2026-12).
+const recordOf = (r: { playoff_wins: number | null; playoff_losses: number | null; playoff_rounds: number | null; champion: number | null }) =>
+  r.playoff_rounds == null ? null : { wins: r.playoff_wins!, losses: r.playoff_losses!, rounds: r.playoff_rounds, champion: r.champion === 1 };
 async function share(env: Env, runId: string) {
   const r = await env.DB.prepare(
-    `SELECT day, rating, team_name, pg_id, sg_id, sf_id, pf_id, c_id FROM runs WHERE id = ? AND status = 'done'`,
+    `SELECT day, rating, team_name, pg_id, sg_id, sf_id, pf_id, c_id, playoff_wins, playoff_losses, playoff_rounds, champion
+       FROM runs WHERE id = ? AND status = 'done'`,
   ).bind(runId).first<ShareRow>();
   if (!r) throw new HttpError(404, 'No finished ranked run with that id.');
   const n = await env.DB.prepare(
@@ -285,21 +300,38 @@ async function share(env: Env, runId: string) {
   ).bind(r.rating, r.day).first<{ ahead: number; total: number }>();
   return {
     day: r.day, rating: r.rating, teamName: r.team_name, rank: (n?.ahead ?? 0) + 1, of: n?.total ?? 1,
-    ids: [r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id], final: r.day < today(),
+    ids: [r.pg_id, r.sg_id, r.sf_id, r.pf_id, r.c_id], final: r.day < today(), record: recordOf(r),
   };
+}
+
+/* GET /api/share/:runId/playoffs -> the run's whole playoffs, so the page can replay them (from home, or a past run).
+   Anyone with the share link can watch, like the share page itself. 404 for runs finished before 2026-12. */
+async function sharedPlayoffs(env: Env, runId: string) {
+  const r = await env.DB.prepare(`SELECT playoffs FROM runs WHERE id = ? AND status = 'done'`).bind(runId).first<{ playoffs: string | null }>();
+  if (!r?.playoffs) throw new HttpError(404, 'This run has no saved playoffs.');
+  return { ...(await share(env, runId)), playoffs: JSON.parse(r.playoffs) as PlayoffRound[] };
 }
 
 /* GET /api/leaderboard?day=YYYY-MM-DD[&range=week] -> top 100, ties share a rank. range=week covers the 7 UTC days
    ending on `day` and says which day each team played. Cacheable for 30s; the site Worker (site/src/index.ts)
    holds it in Cloudflare's edge cache. */
+const BOARD_COLUMNS = 'rating, team_name, day, pg_id, sg_id, sf_id, pf_id, c_id, playoff_wins, playoff_losses, playoff_rounds, champion';
 async function leaderboard(env: Env, url: URL) {
   const day = url.searchParams.get('day') ?? today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new HttpError(400, 'day must look like 2026-10-09.');
   const range = url.searchParams.get('range') ?? 'day';
-  if (range !== 'day' && range !== 'week') throw new HttpError(400, 'range must be day or week.');
+  if (range !== 'day' && range !== 'week' && range !== 'perfect') throw new HttpError(400, 'range must be day, week or perfect.');
+  if (range === 'perfect') {
+    // The 16-0 club: every ranked run that won the title without losing a playoff game, newest first.
+    const { results } = await env.DB.prepare(
+      `SELECT ROW_NUMBER() OVER (ORDER BY day DESC, rating DESC) AS rank, ${BOARD_COLUMNS}
+         FROM runs WHERE champion = 1 AND playoff_losses = 0 AND status = 'done' ORDER BY day DESC, rating DESC LIMIT 100`,
+    ).all();
+    return { day, range, entries: results };
+  }
   const from = range === 'week' ? new Date(Date.parse(day) - 6 * 864e5).toISOString().slice(0, 10) : day;
   const { results } = await env.DB.prepare(
-    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, rating, team_name, day, pg_id, sg_id, sf_id, pf_id, c_id
+    `SELECT RANK() OVER (ORDER BY rating DESC) AS rank, ${BOARD_COLUMNS}
        FROM runs WHERE day BETWEEN ? AND ? AND status = 'done' ORDER BY rating DESC LIMIT 100`,
   ).bind(from, day).all();
   return { day, range, from, entries: results };
@@ -317,6 +349,13 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (req.method === 'POST' && m) {
     const handler = { spin, pick, submit }[m[2] as 'spin' | 'pick' | 'submit'];
     return json(await handler(env, req, m[1]));
+  }
+  const po = url.pathname.match(/^\/api\/share\/([0-9a-f-]{36})\/playoffs$/);
+  if (req.method === 'GET' && po) {
+    if (!UUID.test(po[1])) throw new HttpError(404, 'Not found.');
+    const d = await sharedPlayoffs(env, po[1]);
+    // The games never change, but the rank sent with them can until the day ends: cache like the share data.
+    return json(d, 200, { 'Cache-Control': `public, max-age=${d.final ? 86400 : 300}` });
   }
   const sh = url.pathname.match(/^\/api\/share\/([0-9a-f-]{36})(\/card\.png)?$/);
   if (req.method === 'GET' && sh) {

@@ -11,9 +11,9 @@ export interface Env {
 
 async function api(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const range = url.searchParams.get('range') ?? 'day';
-  if (req.method === 'GET' && url.pathname === '/api/leaderboard' && (range === 'day' || range === 'week')) { // any other range goes straight to the API's 400
-    // Edge cache on a normalized key, so junk query strings can't force a database read.
-    const day = url.searchParams.get('day') ?? new Date().toISOString().slice(0, 10);
+  if (req.method === 'GET' && url.pathname === '/api/leaderboard' && (range === 'day' || range === 'week' || range === 'perfect')) { // any other range goes straight to the API's 400
+    // Edge cache on a normalized key, so junk query strings can't force a database read. The 16-0 club has no day.
+    const day = range === 'perfect' ? 'all' : url.searchParams.get('day') ?? new Date().toISOString().slice(0, 10);
     // Keyed on this deployment's own address, so staging and production never share a cached leaderboard.
     const key = new Request(`https://${env.CANONICAL}/api/leaderboard?day=${encodeURIComponent(day)}&range=${range}`);
     const cache = caches.default;
@@ -40,7 +40,15 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // The share page has no script and shows one image from this site, so it gets its own, tighter policy.
 const SHARE_CSP = ["default-src 'none'", "img-src 'self'", "style-src 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join('; ');
-type Share = { day: string; rating: number; teamName: string | null; rank: number; of: number; final: boolean };
+type PlayoffRecord = { wins: number; losses: number; rounds: number; champion: boolean };
+type Share = { day: string; rating: number; teamName: string | null; rank: number; of: number; final: boolean; record: PlayoffRecord | null };
+const ROUND_NAMES = ['Play-In', 'First Round', 'Second Round', 'Conf Finals', 'Finals'];
+// The playoff record in words, the same as the game's (src/game.html recordText); '' for runs from before it was kept.
+function recordLine(r: PlayoffRecord | null): string {
+  if (!r || !Number.isInteger(r.rounds) || r.rounds < 1 || r.rounds > ROUND_NAMES.length) return '';
+  if (r.champion) return r.losses ? `Won the title, going ${r.wins}-${r.losses} in the playoffs.` : `Won the title ${r.wins}-0: a perfect run.`;
+  return r.rounds === 1 ? 'Went out in the Play-In.' : `Went ${r.wins}-${r.losses} in the playoffs and lost in the ${ROUND_NAMES[r.rounds - 1]}.`;
+}
 
 const notFound = () => html(404, 'Poké Hoops', `
   <h1>That result isn't here</h1><p>The link may be wrong, or the run was never finished.</p>
@@ -79,7 +87,7 @@ async function sharePage(req: Request, env: Env, ctx: ExecutionContext, kind: st
     kicker = `Poké Hoops daily · ${date}`;
     who = d.teamName ?? 'A Poké Hoops five';
     title = `${who}: #${d.rank} of ${d.of} on the ${date} daily`;
-    line = `${d.final ? 'Finished' : 'Currently'} <b>#${d.rank} of ${d.of}</b> with a team OVR of <b>${ovr}</b>.`;
+    line = `${d.final ? 'Finished' : 'Currently'} <b>#${d.rank} of ${d.of}</b> with a team OVR of <b>${ovr}</b>. ${esc(recordLine(d.record))}`;
   }
   const blurb = `Team OVR ${ovr}. Draft a Pokémon starting five and see if you can beat it.`;
   const meta = `

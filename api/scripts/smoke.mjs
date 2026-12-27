@@ -66,8 +66,14 @@ async function playRun({ cheat } = {}) {
       const r = await call(`${run}/submit`, { playerId, lineup, teamName: bad });
       check(r.status === 400, `a team name with ${why} is refused (${r.status})`);
     }
-    const withScore = await call(`${run}/submit`, { playerId, rating: 999, lineup, teamName: '  Smoke   Test Squad ' });
+    const withScore = await call(`${run}/submit`, { playerId, rating: 999, lineup, teamName: '  Smoke   Test Squad ',
+      record: { wins: 16, losses: 0, rounds: 5, champion: true }, playoffs: [], seed: 1 });
     check(withScore.status === 200 && withScore.data.rating < 100, `a rating sent by the browser is ignored (server scored ${withScore.data.rating})`);
+    // The server plays the playoffs itself: the record it returns is counted from its own games, not from the body.
+    const po = withScore.data.playoffs ?? [], rec = withScore.data.record ?? {};
+    const tally = po.slice(1).flatMap(r => r.games).reduce((a, g) => (g[0] ? a.w++ : a.l++, a), { w: 0, l: 0 });
+    check(po.length >= 1 && po.length <= 5 && po.every(r => r.ids.length === 5 && r.games.every(g => g.length === 33)) && rec.wins === tally.w && rec.losses === tally.l && rec.rounds === po.length,
+      `the server plays the playoffs and its record is counted from its own games (${rec.wins}-${rec.losses} over ${po.length} rounds)`);
     const twice = await call(`${run}/submit`, { playerId, lineup: Object.fromEntries(['PG', 'SG', 'SF', 'PF', 'C'].map((k, i) => [k, picks[i]])) });
     check(twice.status === 409, `can't submit the same run twice (${twice.status})`);
     const again = await call('/api/runs', { playerId });
@@ -109,6 +115,12 @@ const ratings = board.data.entries.map(e => e.rating);
 check(ratings.every((r, i) => i === 0 || r <= ratings[i - 1]), `leaderboard is sorted high to low (${ratings.join(', ')})`);
 check(board.data.entries.every((e, i) => i === 0 || e.rating !== board.data.entries[i - 1].rating || e.rank === board.data.entries[i - 1].rank), 'tied ratings share a rank');
 check(board.data.entries.some(e => e.team_name === 'Smoke Test Squad'), 'a valid team name is stored, tidied, and shown on the leaderboard');
+const probeRow = board.data.entries.find(e => e.team_name === 'Smoke Test Squad');
+check(probeRow && probeRow.playoff_wins === probe.record.wins && probeRow.playoff_losses === probe.record.losses && probeRow.playoff_rounds === probe.record.rounds,
+  `leaderboard rows carry the playoff record (${probeRow && `${probeRow.playoff_wins}-${probeRow.playoff_losses}`})`);
+const club = await call('/api/leaderboard?range=perfect');
+check(club.status === 200 && club.data.range === 'perfect' && club.data.entries.every(e => e.champion === 1 && e.playoff_losses === 0 && e.playoff_wins === 16),
+  `range=perfect (the 16-0 club) lists only titles won without a playoff loss (${club.data.entries.length} so far)`);
 const today = new Date().toISOString().slice(0, 10);
 const week = await call(`/api/leaderboard?day=${today}&range=week`);
 const sixAgo = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
@@ -121,6 +133,10 @@ check((await call(`/api/leaderboard?range=year`)).status === 400, 'an unknown ra
 const sh = await call(`/api/share/${probe.runId}`);
 check(sh.status === 200 && sh.data.teamName === 'Smoke Test Squad' && sh.data.ids.length === 5 && sh.data.rank >= 1 && sh.data.of >= 9 && sh.data.rating === probe.rating,
   `a finished run's share data has its team, OVR and rank (#${sh.data.rank} of ${sh.data.of})`);
+check(JSON.stringify(sh.data.record) === JSON.stringify(probe.record), `the share data has the run's playoff record (${JSON.stringify(sh.data.record)})`);
+const replay = await call(`/api/share/${probe.runId}/playoffs`);
+check(replay.status === 200 && JSON.stringify(replay.data.playoffs) === JSON.stringify(probe.playoffs) && replay.data.teamName === 'Smoke Test Squad',
+  `a finished run's playoffs can be fetched again, game for game, to watch them (${replay.data.playoffs?.length} rounds)`);
 const card = await fetch(`${BASE}/api/share/${probe.runId}/card.png`);
 const cardBytes = new Uint8Array(await card.arrayBuffer());
 check(card.status === 200 && card.headers.get('content-type') === 'image/png' && cardBytes[1] === 0x50 && cardBytes[2] === 0x4e && cardBytes[3] === 0x47 && cardBytes.length > 5000,
@@ -130,6 +146,8 @@ check(w.getUint32(16) === 1200 && w.getUint32(20) === 630, `the share card is 12
 check((await call(`/api/share/${crypto.randomUUID()}`)).status === 404, 'an unknown run has no share page (404)');
 const unfinished = await call('/api/runs', { playerId: crypto.randomUUID() });
 check((await call(`/api/share/${unfinished.data.runId}`)).status === 404, 'an unfinished run has no share page (404)');
+check((await call(`/api/share/${crypto.randomUUID()}/playoffs`)).status === 404 && (await call(`/api/share/${unfinished.data.runId}/playoffs`)).status === 404,
+  'an unknown or unfinished run has no playoffs to watch (404)');
 // Free-play fives aren't saved: /api/team/<PG>-<SG>-<SF>-<PF>-<C> works out the OVR from the ids alone.
 const fiveIds = sh.data.ids.join('-');
 const team = await call(`/api/team/${fiveIds}`);
